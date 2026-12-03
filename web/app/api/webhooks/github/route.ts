@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
-import {prisma} from "@/lib/prisma"
-import {Prisma} from "@/app/generated/prisma/client"
+import { prisma } from "@/lib/prisma";
+import { Prisma } from "@/app/generated/prisma/client";
+import { reviewQueue } from "@/lib/queue";
 
 function isValidSignature(
   body: string,
@@ -35,36 +36,46 @@ export async function POST(request: Request) {
     console.log("ignored:", event, payload.action);
     return new Response("ignored", { status: 200 });
   }
-   const t0 = Date.now();
+  const t0 = Date.now();
   const repo = await prisma.repository.findFirst({
-    where:{fullName:payload.repository.full_name,enabled:true},
+    where: { fullName: payload.repository.full_name, enabled: true },
   });
 
   console.log("findFirst ms:", Date.now() - t0);
 
-  if(!repo){
+  if (!repo) {
     console.log("repo not connected:", payload.repository.full_name);
-  return new Response("repo not connected", { status: 200 });
+    return new Response("repo not connected", { status: 200 });
   }
 
-  try{
+  try {
     const t1 = Date.now();
-    const review= await prisma.prReview.create({
-      data:{
-        repoId:repo.id,
-        prNumber:payload.pull_request.number,
-        prTitle:payload.pull_request.title,
-        headSha:payload.pull_request.head.sha,
+    const review = await prisma.prReview.create({
+      data: {
+        repoId: repo.id,
+        prNumber: payload.pull_request.number,
+        prTitle: payload.pull_request.title,
+        headSha: payload.pull_request.head.sha,
       },
     });
     console.log("create ms:", Date.now() - t1);
     console.log("created PENDING review:", review.id);
-  }catch(error){
-    if(error instanceof Prisma.PrismaClientKnownRequestError &&  error.code==="P2002"){
+
+    await reviewQueue.add(
+      "review",
+      { reviewId: review.id },
+      { jobId: review.id },
+    );
+    console.log("enqueued job:", review.id);
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
       console.log("duplicate review, skipping");
-    return new Response("duplicate", { status: 200 });
+      return new Response("duplicate", { status: 200 });
     }
-    throw error
+    throw error;
   }
 
   return new Response("ok", { status: 200 });
