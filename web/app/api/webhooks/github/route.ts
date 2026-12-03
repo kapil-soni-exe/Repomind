@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import {prisma,Prisma} from "@repomind/db"
+import { prisma, Prisma } from "@repomind/db";
 import { reviewQueue } from "@/lib/queue";
 
 function isValidSignature(
@@ -30,6 +30,12 @@ export async function POST(request: Request) {
 
   const event = request.headers.get("x-github-event");
   const payload = JSON.parse(body);
+
+  const installationId = payload.installation?.id;
+  if (!installationId) {
+    console.log("no installation id, skipping");
+    return new Response("no installation", { status: 200 });
+  }
 
   if (event !== "pull_request" || !REVIEW_ACTIONS.includes(payload.action)) {
     console.log("ignored:", event, payload.action);
@@ -62,7 +68,7 @@ export async function POST(request: Request) {
 
     await reviewQueue.add(
       "review",
-      { reviewId: review.id },
+      { reviewId: review.id, installationId },
       { jobId: review.id },
     );
     console.log("enqueued job:", review.id);

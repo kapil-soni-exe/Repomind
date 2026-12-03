@@ -21,7 +21,8 @@ const worker = new Worker<ReviewJobData>(
       "reviewing:", review.repo.fullName,
       "| PR #" + review.prNumber,
       "| sha:", review.headSha.slice(0, 7),
-      "| status:", review.status
+      "| status:", review.status,
+      "| installation:", job.data.installationId,
     );
     },
     {
