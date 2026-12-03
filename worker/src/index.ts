@@ -1,13 +1,28 @@
 import "dotenv/config"
 import {Worker} from "bullmq"
+import { prisma } from "@repomind/db";
+import { REVIEW_QUEUE_NAME, type ReviewJobData } from "@repomind/shared";
 
 
 const redisUrl= new URL(process.env.REDIS_URL!)
 
-const worker = new Worker(
-    "review-pr",
+const worker = new Worker<ReviewJobData>(
+     REVIEW_QUEUE_NAME,
     async(job)=>{
-        console.log("got job:", job.id, job.data)
+        const review = await prisma.prReview.findUnique({
+            where:{id:job.data.reviewId},
+            include:{repo:true}
+        })
+
+        if(!review){
+             throw new Error(`review not found: ${job.data.reviewId}`);
+        }
+        console.log(
+      "reviewing:", review.repo.fullName,
+      "| PR #" + review.prNumber,
+      "| sha:", review.headSha.slice(0, 7),
+      "| status:", review.status
+    );
     },
     {
         connection:{

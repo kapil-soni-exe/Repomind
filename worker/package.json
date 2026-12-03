@@ -14,7 +14,9 @@
   "dependencies": {
     "bullmq": "^6.7.10",
     "dotenv": "^18.0.10",
-    "ioredis": "^6.1.1"
+    "ioredis": "^6.1.1",
+    "@repomind/db": "*",
+"@repomind/shared": "*"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

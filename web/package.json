@@ -16,7 +16,8 @@
     "next-auth": "^5.0.0-beta.32",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "@repomind/db": "*"
+    "@repomind/db": "*",
+    "@repomind/shared": "*"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
