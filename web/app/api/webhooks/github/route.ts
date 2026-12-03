@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
-import { prisma } from "@/lib/prisma";
-import { Prisma } from "@/app/generated/prisma/client";
+import {prisma,Prisma} from "@repomind/db"
 import { reviewQueue } from "@/lib/queue";
 
 function isValidSignature(

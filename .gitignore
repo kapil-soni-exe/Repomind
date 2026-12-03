@@ -1,0 +1,17 @@
+# dependencies
+node_modules
+
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+
+# build output and generated code
+.next
+dist
+generated
+*.tsbuildinfo
+
+# os files
+.DS_Store
