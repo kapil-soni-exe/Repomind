@@ -12,11 +12,12 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@repomind/db": "*",
+    "@repomind/shared": "*",
     "bullmq": "^6.7.10",
     "dotenv": "^18.0.10",
     "ioredis": "^6.1.1",
-    "@repomind/db": "*",
-"@repomind/shared": "*"
+    "octokit": "^5.0.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
