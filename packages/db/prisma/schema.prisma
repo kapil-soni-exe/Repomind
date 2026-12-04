@@ -19,6 +19,20 @@ enum ReviewStatus {
   SKIPPED
 }
 
+enum Severity {
+  critical
+  high
+  medium
+  low
+}
+
+enum IssueCategory {
+  security
+  bug
+  performance
+  style
+}
+
 model User {
   id           String       @id @default(cuid())
   githubId     String       @unique
@@ -38,14 +52,38 @@ model Repository {
 }
 
 model PrReview {
-  id        String       @id @default(cuid())
-  prNumber  Int
-  prTitle   String
-  headSha   String
-  status    ReviewStatus @default(PENDING)
-  createdAt DateTime     @default(now())
-  repoId    String
-  repo      Repository   @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  id           String       @id @default(cuid())
+  prNumber     Int
+  prTitle      String
+  headSha      String
+  status       ReviewStatus @default(PENDING)
+  createdAt    DateTime     @default(now())
+  repoId       String
+  repo         Repository   @relation(fields: [repoId], references: [id], onDelete: Cascade)
+  summary      String?
+  model        String?
+  tokensIn     Int?
+  tokensOut    Int?
+  latencyMs    Int?
+  errorMessage String?
+  completedAt  DateTime?
+  issues       Issue[]
 
   @@unique([repoId, prNumber, headSha])
+  @@index([repoId, createdAt])
+}
+
+model Issue {
+  id           String        @id @default(cuid())
+  reviewId     String
+  review       PrReview      @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  file         String
+  line         Int
+  severity     Severity
+  category     IssueCategory
+  title        String
+  explanation  String
+  suggestedFix String?
+
+  @@index([reviewId])
 }
