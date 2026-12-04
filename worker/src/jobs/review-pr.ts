@@ -32,23 +32,26 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
 
     const ai = await reviewDiff(diff);
 
-    await prisma.$transaction([
-      prisma.issue.createMany({
-        data: ai.review.issues.map((i) => ({ reviewId: row.id, ...i })),
-      }),
-      prisma.prReview.update({
-        where: { id: row.id },
-        data: {
-          status: "COMPLETED",
-          summary: ai.review.summary,
-          model: ai.model,
-          tokensIn: ai.tokensIn,
-          tokensOut: ai.tokensOut,
-          latencyMs: ai.latencyMs,
-          completedAt: new Date(),
-        },
-      }),
-    ]);
+   await prisma.$transaction(
+  async (tx) => {
+    await tx.issue.createMany({
+      data: ai.review.issues.map((i) => ({ reviewId: row.id, ...i })),
+    });
+    await tx.prReview.update({
+      where: { id: row.id },
+      data: {
+        status: "COMPLETED",
+        summary: ai.review.summary,
+        model: ai.model,
+        tokensIn: ai.tokensIn,
+        tokensOut: ai.tokensOut,
+        latencyMs: ai.latencyMs,
+        completedAt: new Date(),
+      },
+    });
+  },
+  { maxWait: 15_000, timeout: 30_000 }
+);
 
     console.log("COMPLETED:", row.id, "| issues:", ai.review.issues.length, "| tokens:", ai.tokensIn + ai.tokensOut);
   } catch (err) {
