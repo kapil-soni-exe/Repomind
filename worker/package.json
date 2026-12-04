@@ -12,8 +12,11 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@ai-sdk/google": "^4.0.130",
+    "@ai-sdk/mistral": "^4.0.93",
     "@repomind/db": "*",
     "@repomind/shared": "*",
+    "ai": "^7.0.188",
     "bullmq": "^6.7.10",
     "dotenv": "^18.0.10",
     "ioredis": "^6.1.1",
