@@ -40,15 +40,20 @@ model User {
   email        String?
   createdAt    DateTime     @default(now())
   repositories Repository[]
+  apiKeys      ApiKey[]
 }
 
 model Repository {
-  id       String     @id @default(cuid())
-  fullName String
-  enabled  Boolean    @default(true)
-  userId   String
-  user     User       @relation(fields: [userId], references: [id], onDelete: Cascade)
-  reviews  PrReview[]
+  id             String     @id @default(cuid())
+  fullName       String
+  enabled        Boolean    @default(true)
+  userId         String
+  user           User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviews        PrReview[]
+  githubRepoId   String?    @unique
+  installationId Int?
+
+  @@index([installationId])
 }
 
 model PrReview {
@@ -86,4 +91,19 @@ model Issue {
   suggestedFix String?
 
   @@index([reviewId])
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  name       String    @default("MCP Key")
+  keyHash    String    @unique
+  prefix     String
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

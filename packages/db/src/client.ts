@@ -3,8 +3,35 @@ import { PrismaPg } from "@prisma/adapter-pg";
 
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
-const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
+function normalizeConnectionString(rawUrl?: string): string | undefined {
+  if (!rawUrl) return rawUrl;
+  try {
+    const url = new URL(rawUrl);
+    const sslMode = url.searchParams.get("sslmode");
+    const useLibpqCompat = url.searchParams.get("uselibpqcompat") === "true";
 
-export const prisma = globalForPrisma.prisma ?? new PrismaClient({ adapter });
+    // pg-connection-string treats prefer/require/verify-ca as verify-full and emits a
+    // security warning unless verify-full (or uselibpqcompat=true) is set explicitly.
+    if (
+      !useLibpqCompat &&
+      (sslMode === "prefer" || sslMode === "require" || sslMode === "verify-ca")
+    ) {
+      url.searchParams.set("sslmode", "verify-full");
+      return url.toString();
+    }
+  } catch {
+    return rawUrl;
+  }
+  return rawUrl;
+}
+
+function createPrismaClient(): PrismaClient {
+  const adapter = new PrismaPg({
+    connectionString: normalizeConnectionString(process.env.DATABASE_URL),
+  });
+  return new PrismaClient({ adapter });
+}
+
+export const prisma = globalForPrisma.prisma ?? createPrismaClient();
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
