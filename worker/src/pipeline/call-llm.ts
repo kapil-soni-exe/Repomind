@@ -1,29 +1,51 @@
-import { generateText, Output } from "ai";
+import { generateText, Output, NoObjectGeneratedError } from "ai";
 import { google } from "@ai-sdk/google";
 import { ReviewResultSchema } from "@repomind/shared";
+import { numberDiffLines } from "./number-diff";
 
 const SYSTEM = `You are a careful senior code reviewer.
-Review ONLY the lines added in the diff (lines starting with "+").
-"line" must be the line number in the NEW version of the file.
+Every diff line starts with a tag. [L12] means that line is number 12 in the NEW version of the file. [--] means a removed line, which has no new-file number.
+Review ONLY added lines (a tag followed by "+").
+"line" must be exactly the number inside the [L..] tag of the added line where the problem is. Never guess or calculate a line number.
 Look specifically for: SQL or command injection, hardcoded credentials or secrets,
 authentication or authorization bypass, unsafe handling of user input,
 missing error handling, resource leaks, and obvious logic errors.
 Report each distinct problem as its own issue.
-Report real problems only. Do not invent issues.
+Report real problems only.Explain only what the code actually does. Before stating a consequence
+(which exception is thrown, what value is returned), be sure it is what the language really does.
+If you are not sure of the exact behavior, describe the risk in general terms instead of guessing.
+ Do not invent issues.
 If there is nothing wrong, return an empty issues array.`;
 
 export async function reviewDiff(diff: string) {
   const modelName = process.env.GEMINI_MODEL;
   if (!modelName) throw new Error("GEMINI_MODEL is not set");
 
+  const basePrompt = `Review this diff:\n\n${numberDiffLines(diff)}`;
   const start = Date.now();
-  const result = await generateText({
-    model: google(modelName),
-    output: Output.object({ schema: ReviewResultSchema }),
-    system: SYSTEM,
-    prompt: `Review this diff:\n\n${diff}`,
-    temperature: 0,
-  });
+
+  const run = (prompt: string) =>
+    generateText({
+      model: google(modelName),
+      output: Output.object({ schema: ReviewResultSchema }),
+      system: SYSTEM,
+      prompt,
+      temperature: 0,
+    });
+
+  let result;
+  try {
+    result = await run(basePrompt);
+  } catch (err) {
+    if (!NoObjectGeneratedError.isInstance(err)) throw err;
+
+    const reason = String(err.cause ?? err.message).slice(0, 500);
+    console.warn("LLM output failed validation, retrying once:", reason);
+
+    result = await run(
+      `${basePrompt}\n\nYour previous answer was rejected because: ${reason}\nReturn valid output that matches the required schema exactly.`,
+    );
+  }
 
   return {
     review: result.output,
