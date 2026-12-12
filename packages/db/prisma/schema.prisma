@@ -33,6 +33,13 @@ enum IssueCategory {
   style
 }
 
+enum InstallationState {
+  UNVERIFIED
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
 model User {
   id           String       @id @default(cuid())
   githubId     String       @unique
@@ -41,6 +48,23 @@ model User {
   createdAt    DateTime     @default(now())
   repositories Repository[]
   apiKeys      ApiKey[]
+  installations GithubInstallation[]
+}
+
+model GithubInstallation {
+  id                  Int               @id
+  userId              String
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  state               InstallationState @default(UNVERIFIED)
+  installedByGithubId String?
+  verifiedAt          DateTime?
+  githubUpdatedAt     DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  repositories        Repository[]
+
+  @@unique([id, userId])
+  @@index([userId])
 }
 
 model Repository {
@@ -52,6 +76,7 @@ model Repository {
   reviews        PrReview[]
   githubRepoId   String?    @unique
   installationId Int?
+  installation   GithubInstallation? @relation(fields: [installationId, userId], references: [id, userId], onDelete: NoAction, onUpdate: Cascade)
 
   @@index([installationId])
 }
@@ -66,10 +91,12 @@ model PrReview {
   repoId       String
   repo         Repository   @relation(fields: [repoId], references: [id], onDelete: Cascade)
   summary      String?
+  rawOutput    String? @db.Text
   model        String?
   tokensIn     Int?
   tokensOut    Int?
   latencyMs    Int?
+  costUsd      Decimal?     @db.Decimal(12, 6)
   errorMessage String?
   completedAt  DateTime?
   issues       Issue[]

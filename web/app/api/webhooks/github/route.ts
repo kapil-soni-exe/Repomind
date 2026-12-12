@@ -4,6 +4,10 @@ import { z } from "zod";
 
 import { getReviewQueue } from "@/lib/queue";
 import { handleInstallationEvent } from "@/lib/github-installation";
+import {
+  enqueueIfInstallationAuthorized,
+  isAuthorizedInstallation,
+} from "@repomind/shared";
 
 const REVIEW_ACTIONS = new Set([
   "opened",
@@ -44,11 +48,10 @@ const InstallationRepoSchema = z.object({
 
 const InstallationWebhookSchema = z.object({
   action: z.string().optional(),
-  installation: z
-    .object({
-      id: z.number().int().positive().optional(),
-    })
-    .optional(),
+  installation: z.object({
+    id: z.number().int().positive(),
+    updated_at: z.string().datetime({ offset: true }),
+  }),
   sender: z
     .object({
       id: z.number().int().positive().optional(),
@@ -163,7 +166,12 @@ export async function POST(request: Request) {
     }
 
     try {
-      await handleInstallationEvent(event, parsedInstallation.data);
+      const result = await handleInstallationEvent(event, parsedInstallation.data);
+      if (result === "owner-not-linked") {
+        return new Response("installation owner not linked yet; retry delivery", {
+          status: 503,
+        });
+      }
     } catch (error) {
       console.error("Failed to process installation webhook:", error);
 
@@ -231,7 +239,13 @@ export async function POST(request: Request) {
   );
 
   // 10. Find connected repository and sync full name
-  let repo: { id: string; fullName: string; userId: string } | null;
+  let repo: {
+    id: string;
+    fullName: string;
+    userId: string;
+    installationId: number | null;
+    installation: { id: number; userId: string; state: "ACTIVE" | "SUSPENDED" | "DELETED" | "UNVERIFIED" } | null;
+  } | null;
 
   try {
     const t0 = Date.now();
@@ -240,18 +254,24 @@ export async function POST(request: Request) {
       where: {
         githubRepoId: String(repository.id),
         enabled: true,
-        installationId: { not: null },
+        installationId,
+        installation: { is: { state: "ACTIVE" } },
       },
       select: {
         id: true,
         fullName: true,
         userId: true,
+        installationId: true,
+        installation: { select: { id: true, userId: true, state: true } },
       },
     });
 
     console.log("findFirst ms:", Date.now() - t0);
 
-    if (!repo) {
+    if (
+      !repo ||
+      !isAuthorizedInstallation(repo, repo.installation, installationId)
+    ) {
       console.log("Repository not connected:", repository.full_name);
 
       return new Response("repo not connected", { status: 200 });
@@ -372,7 +392,33 @@ export async function POST(request: Request) {
   // 12. Add review job to BullMQ (never delete the PENDING row on enqueue failure
   //     because Redis may have accepted the job despite a client timeout).
   try {
-    await enqueueReviewJob(reviewId, installationId);
+    // Recheck immediately before enqueueing: the installation may have been
+    // removed, suspended, or rebound after the initial lookup.
+    const currentBinding = await prisma.repository.findUnique({
+      where: { id: repo.id },
+      select: {
+        userId: true,
+        installationId: true,
+        installation: { select: { id: true, userId: true, state: true } },
+      },
+    });
+    const enqueued = await enqueueIfInstallationAuthorized(
+      currentBinding,
+      currentBinding?.installation ?? null,
+      installationId,
+      () => enqueueReviewJob(reviewId, installationId),
+    );
+    if (!enqueued) {
+      await prisma.prReview.update({
+        where: { id: reviewId },
+        data: {
+          status: "SKIPPED",
+          errorMessage: "GitHub App installation changed before enqueue",
+          completedAt: new Date(),
+        },
+      });
+      return new Response("installation changed", { status: 200 });
+    }
 
     console.log(
       isRedeliveryOfPending
