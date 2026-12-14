@@ -1,18 +1,27 @@
-
 import "dotenv/config";
-import { Worker } from "bullmq";
+import { Queue, Worker } from "bullmq";
 import { REVIEW_QUEUE_NAME, type ReviewJobData } from "@repomind/shared";
-import { processReviewJob } from "./jobs/review-pr";
 
-function createRedisConnection() {
-  const redisUrl = new URL(
-    process.env.REDIS_URL ?? "redis://localhost:6379",
-  );
+import { processReviewJob } from "./jobs/review-pr";
+import { startRecoveryScheduler } from "./lib/recovery-scheduler";
+
+function createRedisConnection(maxRetriesPerRequest: number | null) {
+  const rawUrl = process.env.REDIS_URL;
+
+  if (!rawUrl) {
+    throw new Error("REDIS_URL is not set");
+  }
+
+  let redisUrl: URL;
+
+  try {
+    redisUrl = new URL(rawUrl);
+  } catch {
+    throw new Error("REDIS_URL is not a valid URL");
+  }
 
   if (!["redis:", "rediss:"].includes(redisUrl.protocol)) {
-    throw new Error(
-      `Unsupported Redis protocol: ${redisUrl.protocol}`,
-    );
+    throw new Error(`Unsupported Redis protocol: ${redisUrl.protocol}`);
   }
 
   return {
@@ -27,23 +36,30 @@ function createRedisConnection() {
       ? decodeURIComponent(redisUrl.password)
       : undefined,
 
-    ...(redisUrl.protocol === "rediss:"
-      ? { tls: {} }
-      : {}),
+    ...(redisUrl.protocol === "rediss:" ? { tls: {} } : {}),
 
     connectTimeout: 10_000,
-    maxRetriesPerRequest: null,
+    maxRetriesPerRequest,
+    ...(maxRetriesPerRequest !== null ? { enableOfflineQueue: false } : {}),
   };
 }
 
-const worker = new Worker<ReviewJobData>(
-  REVIEW_QUEUE_NAME,
-  processReviewJob,
-  {
-    connection: createRedisConnection(),
-    concurrency:2
-  },
-);
+// Dedicated recovery producer queue.
+const recoveryQueue = new Queue<ReviewJobData>(REVIEW_QUEUE_NAME, {
+  connection: createRedisConnection(1),
+});
+
+// Review worker.
+const worker = new Worker<ReviewJobData>(REVIEW_QUEUE_NAME, processReviewJob, {
+  connection: createRedisConnection(null),
+  concurrency: 2,
+});
+
+// Start stale-review recovery scheduler.
+const recoveryScheduler = startRecoveryScheduler(recoveryQueue);
+recoveryQueue.on("error", (error) => {
+  console.error("Recovery queue connection error:", error);
+});
 
 worker.on("ready", () => {
   console.log("Redis connected. Worker is ready.");
@@ -63,12 +79,22 @@ worker.on("error", (error) => {
 
 console.log("Review worker initialized");
 
-// Graceful shutdown
+// Graceful shutdown.
+let shuttingDown = false;
+
 async function shutdown(signal: string) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+
   console.log(`${signal} received. Shutting down worker...`);
 
   try {
+    // Stop scheduler before closing queues.
+    await recoveryScheduler.stop();
+
     await worker.close();
+    await recoveryQueue.close();
+
     console.log("Worker shut down successfully.");
     process.exit(0);
   } catch (error) {
