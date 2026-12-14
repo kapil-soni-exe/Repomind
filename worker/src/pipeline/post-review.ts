@@ -35,6 +35,36 @@ function isValidationError(err: unknown): boolean {
   );
 }
 
+export async function hasReviewBeenPosted(args: {
+  reviewId: string;
+  installationId: number;
+  fullName: string;
+  prNumber: number;
+}): Promise<boolean> {
+  const octokit = await getInstallationOctokit(args.installationId);
+  const [owner, repo] = args.fullName.split("/");
+
+  if (!owner || !repo) {
+    throw new Error(`Invalid repository name: ${args.fullName}`);
+  }
+
+  const marker = `<!-- repomind-review-id:${args.reviewId} -->`;
+
+  const existingReviews = await octokit.paginate(
+    "GET /repos/{owner}/{repo}/pulls/{pull_number}/reviews",
+    {
+      owner,
+      repo,
+      pull_number: args.prNumber,
+      per_page: 100,
+    },
+  );
+
+  return existingReviews.some((review) =>
+    review.body?.includes(marker),
+  );
+}
+
 export async function postReview(args: {
   reviewId: string;
   installationId: number;
@@ -115,4 +145,38 @@ export async function postReview(args: {
       [],
     );
   }
+}
+
+const SKIP_MARKER = "<!-- repomind-skipped -->";
+
+export async function postSkipNotice(args: {
+  installationId: number;
+  fullName: string;
+  prNumber: number;
+  message: string;
+}) {
+  const octokit = await getInstallationOctokit(args.installationId);
+  const [owner, repo] = args.fullName.split("/");
+
+  if (!owner || !repo) {
+    throw new Error(`Invalid repository name: ${args.fullName}`);
+  }
+
+  // Don't repeat the notice on every push to the same PR.
+  const comments = await octokit.paginate(
+    "GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
+    { owner, repo, issue_number: args.prNumber, per_page: 100 },
+  );
+
+  if (comments.some((c) => c.body?.includes(SKIP_MARKER))) return;
+
+  await octokit.request(
+    "POST /repos/{owner}/{repo}/issues/{issue_number}/comments",
+    {
+      owner,
+      repo,
+      issue_number: args.prNumber,
+      body: `${args.message}\n\n${SKIP_MARKER}`,
+    },
+  );
 }
