@@ -49,6 +49,7 @@ export async function reviewDiff(diff: string) {
 
   return {
     review: result.output,
+    rawOutput:result.text,
     model: modelName,
     tokensIn: result.usage.inputTokens ?? 0,
     tokensOut: result.usage.outputTokens ?? 0,
