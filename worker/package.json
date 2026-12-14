@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "dev": "tsx watch src/index.ts"
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit"
   },
   "keywords": [],
   "author": "",
@@ -20,11 +22,11 @@
     "bullmq": "^6.7.10",
     "dotenv": "^18.0.10",
     "ioredis": "^6.1.1",
-    "octokit": "^5.0.7"
+    "octokit": "^5.0.7",
+    "tsx": "^4.23.15"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   }
 }
