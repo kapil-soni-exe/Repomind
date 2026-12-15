@@ -1,6 +1,11 @@
 import type { CSSProperties } from "react";
 
-export type ReviewStatusType = "PENDING" | "COMPLETED" | "FAILED" | "SKIPPED";
+export type ReviewStatusType =
+  | "PENDING"
+  | "PROCESSING"
+  | "COMPLETED"
+  | "FAILED"
+  | "SKIPPED";
 
 interface StatusBadgeProps {
   status: ReviewStatusType;
@@ -31,6 +36,11 @@ const STATUS_META: Record<
     dotStyle: { backgroundColor: "var(--status-skipped)" },
     textStyle: { color: "var(--ink-muted)" },
   },
+  PROCESSING: {
+    label: "Processing",
+    dotStyle: { backgroundColor: "#6366f1" },
+    textStyle: { color: "#818cf8" },
+  },
 };
 
 export function StatusBadge({ status, className = "" }: StatusBadgeProps) {
@@ -45,7 +55,7 @@ export function StatusBadge({ status, className = "" }: StatusBadgeProps) {
         aria-hidden="true"
         style={meta.dotStyle}
         className={`h-2 w-2 rounded-full shrink-0 ${
-          status === "PENDING" ? "animate-pulse" : ""
+          status === "PENDING" || status === "PROCESSING" ? "animate-pulse" : ""
         }`}
       />
       <span>{meta.label}</span>

@@ -26,7 +26,7 @@ export interface TopbarRepo {
 
 interface DashboardTopbarProps {
   repositories: TopbarRepo[];
-  installUrl: string;
+  installUrl: string | null;
 }
 
 const ROUTE_LABELS: Array<{
@@ -125,7 +125,10 @@ export function DashboardTopbar({
   return (
     <>
       <div className="hidden md:flex h-14 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-8 sticky top-0 z-20">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs min-w-0">
+        <nav
+          aria-label="Breadcrumb"
+          className="flex items-center gap-2 text-xs min-w-0"
+        >
           <span className="font-medium text-[var(--ink-muted)]">Workspace</span>
           {activeRoute && (
             <>
@@ -189,7 +192,10 @@ export function DashboardTopbar({
             aria-label="Open command palette"
             className="cursor-pointer inline-flex h-8 items-center gap-2.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs text-[var(--ink-secondary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:text-[var(--ink-primary)]"
           >
-            <Search aria-hidden="true" className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+            <Search
+              aria-hidden="true"
+              className="h-3.5 w-3.5 text-[var(--ink-muted)]"
+            />
             <span>Jump to...</span>
             <kbd className="inline-flex items-center gap-0.5 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-recessed)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--ink-muted)]">
               <Command aria-hidden="true" className="h-2.5 w-2.5" />K
@@ -314,7 +320,11 @@ export function DashboardTopbar({
 
               <div className="border-t border-[var(--border-subtle)] pt-2">
                 <a
-                  href={installUrl}
+                  href={installUrl ?? undefined}
+                  aria-disabled={!installUrl}
+                  title={
+                    installUrl ? undefined : "GitHub App URL is not configured"
+                  }
                   target="_blank"
                   rel="noopener noreferrer"
                   onClick={() => setOpen(false)}

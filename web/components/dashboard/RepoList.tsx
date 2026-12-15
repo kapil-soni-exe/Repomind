@@ -13,7 +13,10 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { StatusBadge, type ReviewStatusType } from "@/components/ui/StatusBadge";
+import {
+  StatusBadge,
+  type ReviewStatusType,
+} from "@/components/ui/StatusBadge";
 
 export interface RepoListItem {
   id: string;
@@ -34,7 +37,7 @@ export interface RepoListItem {
 interface RepoListProps {
   repositories: RepoListItem[];
   toggleRepo: (formData: FormData) => Promise<void>;
-  installUrl: string;
+  installUrl: string | null;
 }
 
 type StatusFilter = "all" | "active" | "paused" | "uninstalled";
@@ -61,8 +64,12 @@ export function RepoList({
   );
 
   const counts = useMemo(() => {
-    const active = optimisticRepos.filter((r) => r.enabled && r.installed).length;
-    const paused = optimisticRepos.filter((r) => !r.enabled && r.installed).length;
+    const active = optimisticRepos.filter(
+      (r) => r.enabled && r.installed,
+    ).length;
+    const paused = optimisticRepos.filter(
+      (r) => !r.enabled && r.installed,
+    ).length;
     const uninstalled = optimisticRepos.filter((r) => !r.installed).length;
     return {
       all: optimisticRepos.length,
@@ -75,8 +82,10 @@ export function RepoList({
   const filteredRepos = useMemo(() => {
     const q = query.trim().toLowerCase();
     return optimisticRepos.filter((repo) => {
-      if (filter === "active" && !(repo.enabled && repo.installed)) return false;
-      if (filter === "paused" && !(!repo.enabled && repo.installed)) return false;
+      if (filter === "active" && !(repo.enabled && repo.installed))
+        return false;
+      if (filter === "paused" && !(!repo.enabled && repo.installed))
+        return false;
       if (filter === "uninstalled" && repo.installed) return false;
       if (q && !repo.fullName.toLowerCase().includes(q)) return false;
       return true;
@@ -134,7 +143,9 @@ export function RepoList({
         </p>
         <div className="mt-6">
           <a
-            href={installUrl}
+            href={installUrl ?? undefined}
+            aria-disabled={!installUrl}
+            title={installUrl ? undefined : "GitHub App URL is not configured"}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center gap-2 rounded-[var(--radius-sm)] bg-[var(--accent)] px-4 py-2 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:bg-[var(--accent-hover)]"
@@ -409,7 +420,13 @@ export function RepoList({
                           </span>
                         </button>
                         <a
-                          href={installUrl}
+                          href={installUrl ?? undefined}
+                          aria-disabled={!installUrl}
+                          title={
+                            installUrl
+                              ? undefined
+                              : "GitHub App URL is not configured"
+                          }
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-recessed)] px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition-colors duration-150 hover:border-[var(--border-strong)]"

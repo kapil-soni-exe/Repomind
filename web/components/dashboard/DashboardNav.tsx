@@ -31,19 +31,17 @@ export function DashboardNav({
               key={href}
               href={href}
               aria-current={isActive ? "page" : undefined}
-              className={`inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap ${
-                isActive
+              className={`inline-flex items-center gap-2 rounded-[var(--radius-sm)] px-2.5 py-1.5 text-xs font-medium transition-colors duration-150 whitespace-nowrap ${isActive
                   ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] border border-[var(--border-subtle)]"
                   : "border border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--ink-primary)]"
-              }`}
+                }`}
             >
               <Icon
                 aria-hidden="true"
-                className={`h-3.5 w-3.5 ${
-                  isActive
+                className={`h-3.5 w-3.5 ${isActive
                     ? "text-[var(--accent-text)]"
                     : "text-[var(--ink-muted)]"
-                }`}
+                  }`}
               />
               <span>{label}</span>
             </Link>
@@ -63,19 +61,17 @@ export function DashboardNav({
             key={href}
             href={href}
             aria-current={isActive ? "page" : undefined}
-            className={`flex items-center gap-2.5 rounded-[var(--radius-sm)] border px-2.5 py-2 text-[13px] font-medium transition-colors duration-150 ${
-              isActive
+            className={`flex items-center gap-2.5 rounded-[var(--radius-sm)] border px-2.5 py-2 text-[13px] font-medium transition-colors duration-150 ${isActive
                 ? "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--ink-primary)]"
                 : "border-transparent text-[var(--ink-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--ink-primary)]"
-            }`}
+              }`}
           >
             <Icon
               aria-hidden="true"
-              className={`h-4 w-4 shrink-0 ${
-                isActive
+              className={`h-4 w-4 shrink-0 ${isActive
                   ? "text-[var(--accent-text)]"
                   : "text-[var(--ink-muted)]"
-              }`}
+                }`}
             />
             <span>{label}</span>
           </Link>
