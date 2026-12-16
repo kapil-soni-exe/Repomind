@@ -17,9 +17,14 @@ If you are not sure of the exact behavior, describe the risk in general terms in
  Do not invent issues.
 If there is nothing wrong, return an empty issues array.`;
 
-export async function reviewDiff(diff: string) {
+export async function reviewDiff(
+  diff: string,
+  options?: { abortSignal?: AbortSignal },
+) {
   const modelName = process.env.GEMINI_MODEL;
   if (!modelName) throw new Error("GEMINI_MODEL is not set");
+
+  options?.abortSignal?.throwIfAborted();
 
   const basePrompt = `Review this diff:\n\n${numberDiffLines(diff)}`;
   const start = Date.now();
@@ -31,12 +36,14 @@ export async function reviewDiff(diff: string) {
       system: SYSTEM,
       prompt,
       temperature: 0,
+      abortSignal: options?.abortSignal,
     });
 
   let result;
   try {
     result = await run(basePrompt);
   } catch (err) {
+    options?.abortSignal?.throwIfAborted();
     if (!NoObjectGeneratedError.isInstance(err)) throw err;
 
     const reason = String(err.cause ?? err.message).slice(0, 500);

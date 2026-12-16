@@ -4,7 +4,10 @@ export async function fetchPrDiff(
   installationId: number,
   fullName: string,
   prNumber: number,
+  options?: { abortSignal?: AbortSignal },
 ): Promise<string> {
+  options?.abortSignal?.throwIfAborted();
+
   const octokit = await getInstallationOctokit(installationId);
   const [owner, repo] = fullName.split("/");
 
@@ -15,6 +18,9 @@ export async function fetchPrDiff(
       repo,
       pull_number: prNumber,
       headers: { accept: "application/vnd.github.diff" },
+      ...(options?.abortSignal
+        ? { request: { signal: options.abortSignal } }
+        : {}),
     },
   );
 

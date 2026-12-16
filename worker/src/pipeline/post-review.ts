@@ -40,7 +40,10 @@ export async function hasReviewBeenPosted(args: {
   installationId: number;
   fullName: string;
   prNumber: number;
+  abortSignal?: AbortSignal;
 }): Promise<boolean> {
+  args.abortSignal?.throwIfAborted();
+
   const octokit = await getInstallationOctokit(args.installationId);
   const [owner, repo] = args.fullName.split("/");
 
@@ -57,6 +60,7 @@ export async function hasReviewBeenPosted(args: {
       repo,
       pull_number: args.prNumber,
       per_page: 100,
+      ...(args.abortSignal ? { request: { signal: args.abortSignal } } : {}),
     },
   );
 
@@ -74,7 +78,11 @@ export async function postReview(args: {
   summary: string;
   inline: Issue[];
   outside: Issue[];
+  abortSignal?: AbortSignal;
+  ensureOwnership?: () => Promise<void>;
 }) {
+  args.abortSignal?.throwIfAborted();
+
   const octokit = await getInstallationOctokit(args.installationId);
   const [owner, repo] = args.fullName.split("/");
 
@@ -92,6 +100,7 @@ export async function postReview(args: {
       repo,
       pull_number: args.prNumber,
       per_page: 100,
+      ...(args.abortSignal ? { request: { signal: args.abortSignal } } : {}),
     },
   );
 
@@ -116,7 +125,10 @@ export async function postReview(args: {
       body,
       event: "COMMENT",
       comments,
+      ...(args.abortSignal ? { request: { signal: args.abortSignal } } : {}),
     });
+
+  await args.ensureOwnership?.();
 
   try {
     await createReview(
@@ -134,6 +146,8 @@ export async function postReview(args: {
     if (!isValidationError(err) || args.inline.length === 0) {
       throw err;
     }
+
+    await args.ensureOwnership?.();
 
     console.warn(
       "inline comments rejected (422), posting summary-only:",
@@ -154,7 +168,10 @@ export async function postSkipNotice(args: {
   fullName: string;
   prNumber: number;
   message: string;
+  abortSignal?: AbortSignal;
 }) {
+  args.abortSignal?.throwIfAborted();
+
   const octokit = await getInstallationOctokit(args.installationId);
   const [owner, repo] = args.fullName.split("/");
 
@@ -165,7 +182,13 @@ export async function postSkipNotice(args: {
   // Don't repeat the notice on every push to the same PR.
   const comments = await octokit.paginate(
     "GET /repos/{owner}/{repo}/issues/{issue_number}/comments",
-    { owner, repo, issue_number: args.prNumber, per_page: 100 },
+    {
+      owner,
+      repo,
+      issue_number: args.prNumber,
+      per_page: 100,
+      ...(args.abortSignal ? { request: { signal: args.abortSignal } } : {}),
+    },
   );
 
   if (comments.some((c) => c.body?.includes(SKIP_MARKER))) return;
@@ -177,6 +200,7 @@ export async function postSkipNotice(args: {
       repo,
       issue_number: args.prNumber,
       body: `${args.message}\n\n${SKIP_MARKER}`,
+      ...(args.abortSignal ? { request: { signal: args.abortSignal } } : {}),
     },
   );
 }
