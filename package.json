@@ -1,5 +1,17 @@
 {
   "name": "repomind",
   "private": true,
-  "workspaces": ["web", "worker", "packages/*"]
+  "workspaces": [
+    "web",
+    "worker",
+    "mcp-server",
+    "packages/*"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11"
+  }
 }
