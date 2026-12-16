@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { Prisma, prisma } from "@repomind/db";
+import { prisma } from "@repomind/db";
 import { z } from "zod";
 
 import { getReviewQueue } from "@/lib/queue";
@@ -15,8 +15,25 @@ const REVIEW_ACTIONS = new Set([
   "synchronize",
   "ready_for_review",
 ]);
-const ENQUEUE_TIMEOUT_MS = 5_000;
-const DAILY_REVIEW_LIMIT = Number(process.env.DAILY_REVIEW_LIMIT) || 20;
+const ENQUEUE_TIMEOUT_MS = 2_000;
+const DEFAULT_DAILY_REVIEW_LIMIT = 20;
+const MAX_FAILED_RETRIES = 3;
+
+function getDailyReviewLimit(): number {
+  const raw = process.env.DAILY_REVIEW_LIMIT;
+  if (raw === undefined || raw.trim() === "") {
+    return DEFAULT_DAILY_REVIEW_LIMIT;
+  }
+
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(
+      `Invalid DAILY_REVIEW_LIMIT: ${JSON.stringify(raw)} (expected a non-negative integer)`,
+    );
+  }
+
+  return parsed;
+}
 
 function isValidSignature(
   body: string,
@@ -102,14 +119,27 @@ async function enqueueReviewJob(
 ): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  const enqueuePromise = getReviewQueue().add(
-    "review",
-    { reviewId, installationId },
-    { jobId: reviewId },
-  );
+  const work = (async () => {
+    const queue = getReviewQueue();
 
-  // Prevent unhandled rejections if the timeout wins and ioredis rejects later.
-  enqueuePromise.catch(() => {});
+    // A finished job with the same id would make add() a silent no-op.
+    const existingJob = await queue.getJob(reviewId);
+    if (existingJob) {
+      const state = await existingJob.getState();
+      if (state === "failed" || state === "completed") {
+        await existingJob.remove();
+      }
+    }
+
+    await queue.add(
+      "review",
+      { reviewId, installationId },
+      { jobId: reviewId },
+    );
+  })();
+
+  // Prevent unhandled rejections if the timeout wins and Redis rejects later.
+  work.catch(() => {});
 
   const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -120,7 +150,7 @@ async function enqueueReviewJob(
   });
 
   try {
-    await Promise.race([enqueuePromise, timeoutPromise]);
+    await Promise.race([work, timeoutPromise]);
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer);
@@ -166,11 +196,17 @@ export async function POST(request: Request) {
     }
 
     try {
-      const result = await handleInstallationEvent(event, parsedInstallation.data);
+      const result = await handleInstallationEvent(
+        event,
+        parsedInstallation.data,
+      );
       if (result === "owner-not-linked") {
-        return new Response("installation owner not linked yet; retry delivery", {
-          status: 503,
-        });
+        return new Response(
+          "installation owner not linked yet; retry delivery",
+          {
+            status: 503,
+          },
+        );
       }
     } catch (error) {
       console.error("Failed to process installation webhook:", error);
@@ -244,7 +280,11 @@ export async function POST(request: Request) {
     fullName: string;
     userId: string;
     installationId: number | null;
-    installation: { id: number; userId: string; state: "ACTIVE" | "SUSPENDED" | "DELETED" | "UNVERIFIED" } | null;
+    installation: {
+      id: number;
+      userId: string;
+      state: "ACTIVE" | "SUSPENDED" | "DELETED" | "UNVERIFIED";
+    } | null;
   } | null;
 
   try {
@@ -291,35 +331,31 @@ export async function POST(request: Request) {
     return new Response("database error", { status: 500 });
   }
 
-  // 11. Create PENDING review record (idempotent per repo, PR number, head SHA)
+  // 11. Atomically enforce per-user daily cap and create/recover review record.
+  let dailyReviewLimit: number;
+
+  try {
+    dailyReviewLimit = getDailyReviewLimit();
+  } catch (error) {
+    console.error("Invalid DAILY_REVIEW_LIMIT configuration:", error);
+
+    return new Response("configuration error", { status: 500 });
+  }
+
   let reviewId: string;
   let isRedeliveryOfPending = false;
 
   try {
     const t1 = Date.now();
+    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-    const review = await prisma.prReview.create({
-      data: {
-        repoId: repo.id,
-        prNumber: pullRequest.number,
-        prTitle: pullRequest.title,
-        headSha: pullRequest.head.sha,
-      },
-      select: {
-        id: true,
-      },
-    });
+    const outcome = await prisma.$transaction(
+      async (tx) => {
+        // Serialize concurrent review creations for the same user so parallel
+        // webhooks near the daily limit cannot both pass the count check.
+        await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${repo.userId} FOR UPDATE`;
 
-    reviewId = review.id;
-    console.log("create ms:", Date.now() - t1);
-    console.log("Created PENDING review:", reviewId);
-  } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      try {
-        const existing = await prisma.prReview.findUnique({
+        const existing = await tx.prReview.findUnique({
           where: {
             repoId_prNumber_headSha: {
               repoId: repo.id,
@@ -333,60 +369,123 @@ export async function POST(request: Request) {
           },
         });
 
-        if (!existing || existing.status !== "PENDING") {
-          console.log("Duplicate review, skipping");
+        if (existing) {
+          if (existing.status === "FAILED") {
+            const retry = await tx.prReview.updateMany({
+              where: {
+                id: existing.id,
+                status: "FAILED",
+                recoveryCount: { lt: MAX_FAILED_RETRIES },
+              },
+              data: {
+                status: "PENDING",
+                errorMessage: null,
+                completedAt: null,
+                processingToken: null,
+                processingStartedAt: null,
+                processingHeartbeatAt: null,
+                recoveryCount: { increment: 1 },
+              },
+            });
 
-          return new Response("duplicate", { status: 200 });
+            if (retry.count !== 1) {
+              return { kind: "duplicate" as const, reason: "failed-limit" };
+            }
+
+            return {
+              kind: "proceed" as const,
+              reviewId: existing.id,
+              isRedeliveryOfPending: true,
+              reactivatedFailed: true,
+            };
+          }
+
+          if (existing.status === "PENDING") {
+            return {
+              kind: "proceed" as const,
+              reviewId: existing.id,
+              isRedeliveryOfPending: true,
+              reactivatedFailed: false,
+            };
+          }
+
+          return { kind: "duplicate" as const, reason: "already-handled" };
         }
 
-        // Preserve idempotency while recovering if an earlier enqueue failed
-        // or timed out before Redis persisted this PENDING job.
-        reviewId = existing.id;
-        isRedeliveryOfPending = true;
-      } catch (lookupError) {
-        console.error("Failed to inspect existing review:", lookupError);
-
-        return new Response("database error", { status: 500 });
-      }
-    } else {
-      console.error("Failed to create review:", error);
-
-      return new Response("database error", { status: 500 });
-    }
-  }
-
-  // 11b. Per-user daily cap (only for brand-new reviews, not redeliveries)
-  if (!isRedeliveryOfPending) {
-    try {
-      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-
-      const used = await prisma.prReview.count({
-        where: {
-          createdAt: { gte: since },
-          status: { not: "SKIPPED" },
-          repo: { userId: repo.userId },
-        },
-      });
-
-      if (used > DAILY_REVIEW_LIMIT) {
-        await prisma.prReview.update({
-          where: { id: reviewId },
-          data: {
-            status: "SKIPPED",
-            errorMessage: "Daily review limit reached",
-            completedAt: new Date(),
+        const used = await tx.prReview.count({
+          where: {
+            createdAt: { gte: since },
+            status: { not: "SKIPPED" },
+            repo: { userId: repo.userId },
           },
         });
 
-        console.log("Daily limit reached, skipping review:", reviewId);
+        if (used >= dailyReviewLimit) {
+          const skipped = await tx.prReview.create({
+            data: {
+              repoId: repo.id,
+              prNumber: pullRequest.number,
+              prTitle: pullRequest.title,
+              headSha: pullRequest.head.sha,
+              status: "SKIPPED",
+              errorMessage: "Daily review limit reached",
+              completedAt: new Date(),
+            },
+            select: { id: true },
+          });
 
-        return new Response("daily limit reached", { status: 200 });
-      }
-    } catch (error) {
-      console.error("Daily limit check failed:", error);
+          return { kind: "daily_limit" as const, reviewId: skipped.id };
+        }
 
-      return new Response("database error", { status: 500 });
+        const created = await tx.prReview.create({
+          data: {
+            repoId: repo.id,
+            prNumber: pullRequest.number,
+            prTitle: pullRequest.title,
+            headSha: pullRequest.head.sha,
+          },
+          select: { id: true },
+        });
+
+        return {
+          kind: "proceed" as const,
+          reviewId: created.id,
+          isRedeliveryOfPending: false,
+          reactivatedFailed: false,
+        };
+      },
+      { maxWait: 10_000, timeout: 15_000 },
+    );
+
+    if (outcome.kind === "duplicate") {
+      console.log(
+        outcome.reason === "failed-limit"
+          ? "Failed review not reactivated (already recovered or retry limit reached)"
+          : "Duplicate review, skipping",
+      );
+
+      return new Response("duplicate", { status: 200 });
     }
+
+    if (outcome.kind === "daily_limit") {
+      console.log("Daily limit reached, skipping review:", outcome.reviewId);
+
+      return new Response("daily limit reached", { status: 200 });
+    }
+
+    reviewId = outcome.reviewId;
+    isRedeliveryOfPending = outcome.isRedeliveryOfPending;
+
+    if (!outcome.isRedeliveryOfPending) {
+      console.log("create ms:", Date.now() - t1);
+      console.log("Created PENDING review:", reviewId);
+    } else if (outcome.reactivatedFailed) {
+      console.log("Reactivated FAILED review:", reviewId);
+    }
+  } catch (error) {
+    console.error("Failed to create or enforce quota for review:", error);
+
+    return new Response("database error", { status: 500 });
   }
 
   // 12. Add review job to BullMQ (never delete the PENDING row on enqueue failure
@@ -400,8 +499,16 @@ export async function POST(request: Request) {
         userId: true,
         installationId: true,
         installation: { select: { id: true, userId: true, state: true } },
+        reviews: {
+          where: { id: reviewId },
+          select: { status: true },
+          take: 1,
+        },
       },
     });
+    if (currentBinding && currentBinding.reviews[0]?.status !== "PENDING") {
+      return new Response("duplicate", { status: 200 });
+    }
     const enqueued = await enqueueIfInstallationAuthorized(
       currentBinding,
       currentBinding?.installation ?? null,
@@ -409,8 +516,8 @@ export async function POST(request: Request) {
       () => enqueueReviewJob(reviewId, installationId),
     );
     if (!enqueued) {
-      await prisma.prReview.update({
-        where: { id: reviewId },
+      await prisma.prReview.updateMany({
+        where: { id: reviewId, status: "PENDING" },
         data: {
           status: "SKIPPED",
           errorMessage: "GitHub App installation changed before enqueue",

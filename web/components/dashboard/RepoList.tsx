@@ -343,13 +343,20 @@ export function RepoList({
                           title={repo.latestReview.prTitle}
                           className="truncate text-xs text-[var(--ink-secondary)]"
                         >
-                          {repo.latestReview.prTitle} ·{" "}
-                          <span className="font-mono tabular-nums">
-                            {repo.latestReview.issueCount}{" "}
-                            {repo.latestReview.issueCount === 1
-                              ? "issue"
-                              : "issues"}
-                          </span>
+                          {repo.latestReview.prTitle}
+                          {(repo.latestReview.status === "COMPLETED" ||
+                            repo.latestReview.issueCount > 0) && (
+                            <>
+                              {" "}
+                              ·{" "}
+                              <span className="font-mono tabular-nums">
+                                {repo.latestReview.issueCount}{" "}
+                                {repo.latestReview.issueCount === 1
+                                  ? "issue"
+                                  : "issues"}
+                              </span>
+                            </>
+                          )}
                         </p>
                       </Link>
                     ) : (

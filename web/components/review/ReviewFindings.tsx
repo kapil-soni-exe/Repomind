@@ -1,7 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CheckCircle2, FileCode2, Wrench } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  Clock,
+  FileCode2,
+  SkipForward,
+  Wrench,
+} from "lucide-react";
+import type { ReviewStatusType } from "@/components/ui/StatusBadge";
 import {
   SeverityBadge,
   type IssueSeverityType,
@@ -20,7 +28,8 @@ export interface ReviewIssueItem {
 
 interface ReviewFindingsProps {
   issues: ReviewIssueItem[];
-  reviewStatus: "PENDING" | "COMPLETED" | "FAILED" | "SKIPPED"  | "PROCESSING";
+  reviewStatus: ReviewStatusType;
+  errorMessage?: string | null;
 }
 
 const SEVERITY_ORDER: Array<{
@@ -34,7 +43,116 @@ const SEVERITY_ORDER: Array<{
   { key: "low", label: "Low", gutterVar: "var(--severity-low)" },
 ];
 
-export function ReviewFindings({ issues, reviewStatus }: ReviewFindingsProps) {
+function renderEmptyFindingsState(
+  reviewStatus: ReviewStatusType,
+  errorMessage?: string | null,
+) {
+  const details = errorMessage?.trim() || null;
+
+  switch (reviewStatus) {
+    case "COMPLETED":
+      return (
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
+          <CheckCircle2
+            aria-hidden="true"
+            style={{ color: "var(--status-completed)" }}
+            className="mx-auto mb-2.5 h-5 w-5"
+          />
+          <p className="text-sm font-medium text-[var(--ink-primary)]">
+            No issues found
+          </p>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+            This pull request passed automated review without flagged defects.
+          </p>
+        </div>
+      );
+    case "FAILED":
+      return (
+        <div
+          role="status"
+          style={{
+            borderColor: "var(--severity-critical-border)",
+            backgroundColor: "var(--bg-surface)",
+          }}
+          className="rounded-[var(--radius-md)] border px-6 py-12 text-center"
+        >
+          <AlertCircle
+            aria-hidden="true"
+            style={{ color: "var(--status-failed)" }}
+            className="mx-auto mb-2.5 h-5 w-5"
+          />
+          <p className="text-sm font-medium text-[var(--ink-primary)]">
+            Review failed
+          </p>
+          <p className="mx-auto mt-1 max-w-xl font-mono text-xs text-[var(--ink-secondary)] break-words">
+            {details ??
+              "Automated analysis failed before findings could be recorded."}
+          </p>
+        </div>
+      );
+    case "SKIPPED":
+      return (
+        <div
+          role="status"
+          className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center"
+        >
+          <SkipForward
+            aria-hidden="true"
+            style={{ color: "var(--status-skipped)" }}
+            className="mx-auto mb-2.5 h-5 w-5"
+          />
+          <p className="text-sm font-medium text-[var(--ink-primary)]">
+            Review skipped
+          </p>
+          <p className="mx-auto mt-1 max-w-xl font-mono text-xs text-[var(--ink-secondary)] break-words">
+            {details ?? "Automated review was skipped for this pull request."}
+          </p>
+        </div>
+      );
+    case "PENDING":
+      return (
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
+          <Clock
+            aria-hidden="true"
+            style={{ color: "var(--status-pending)" }}
+            className="mx-auto mb-2.5 h-5 w-5"
+          />
+          <p className="text-sm font-medium text-[var(--ink-primary)]">
+            Review queued
+          </p>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+            Waiting for a worker to analyze this pull request.
+          </p>
+        </div>
+      );
+    case "PROCESSING":
+      return (
+        <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
+          <Clock
+            aria-hidden="true"
+            style={{ color: "var(--status-pending)" }}
+            className="mx-auto mb-2.5 h-5 w-5"
+          />
+          <p className="text-sm font-medium text-[var(--ink-primary)]">
+            Review in progress
+          </p>
+          <p className="mt-1 text-xs text-[var(--ink-secondary)]">
+            Findings will appear here as soon as analysis finishes.
+          </p>
+        </div>
+      );
+    default: {
+      const exhaustiveCheck: never = reviewStatus;
+      return exhaustiveCheck;
+    }
+  }
+}
+
+export function ReviewFindings({
+  issues,
+  reviewStatus,
+  errorMessage,
+}: ReviewFindingsProps) {
   const [selectedSeverity, setSelectedSeverity] =
     useState<IssueSeverityType | null>(null);
 
@@ -128,32 +246,9 @@ export function ReviewFindings({ issues, reviewStatus }: ReviewFindingsProps) {
         </div>
       </div>
 
-      {/* Empty / Clean States */}
+      {/* Empty / Clean / Non-Completed States */}
       {issues.length === 0 ? (
-        reviewStatus === "PENDING" || reviewStatus === "PROCESSING" ? (
-          <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
-            <p className="text-sm font-medium text-[var(--ink-primary)]">
-              Review in progress
-            </p>
-            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-              Findings will appear here as soon as analysis finishes.
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-12 text-center">
-            <CheckCircle2
-              aria-hidden="true"
-              style={{ color: "var(--status-completed)" }}
-              className="mx-auto mb-2.5 h-5 w-5"
-            />
-            <p className="text-sm font-medium text-[var(--ink-primary)]">
-              No issues found
-            </p>
-            <p className="mt-1 text-xs text-[var(--ink-secondary)]">
-              This pull request passed automated review without flagged defects.
-            </p>
-          </div>
-        )
+        renderEmptyFindingsState(reviewStatus, errorMessage)
       ) : grouped.length === 0 ? (
         <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-6 py-10 text-center">
           <p className="text-sm text-[var(--ink-secondary)]">
