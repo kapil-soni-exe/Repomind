@@ -14,6 +14,7 @@ datasource db {
 
 enum ReviewStatus {
   PENDING
+  PROCESSING
   COMPLETED
   FAILED
   SKIPPED
@@ -88,6 +89,10 @@ model PrReview {
   headSha      String
   status       ReviewStatus @default(PENDING)
   createdAt    DateTime     @default(now())
+  processingStartedAt DateTime?
+  processingHeartbeatAt DateTime?
+  recoveryCount Int @default(0)
+  processingToken     String?
   repoId       String
   repo         Repository   @relation(fields: [repoId], references: [id], onDelete: Cascade)
   summary      String?
