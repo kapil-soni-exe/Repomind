@@ -1,4 +1,5 @@
 import "dotenv/config";
+import http from "node:http";
 import { Queue, Worker } from "bullmq";
 import { REVIEW_QUEUE_NAME, type ReviewJobData } from "@repomind/shared";
 
@@ -79,6 +80,18 @@ worker.on("error", (error) => {
 
 console.log("Review worker initialized");
 
+// Render web service needs an open port; also used as the wake-up ping target.
+const port = Number(process.env.PORT) || 3001;
+
+const server = http.createServer((_req, res) => {
+  res.writeHead(200, { "Content-Type": "text/plain" });
+  res.end("ok");
+});
+
+server.listen(port, () => {
+  console.log(`Health server listening on port ${port}`);
+});
+
 // Graceful shutdown.
 let shuttingDown = false;
 
@@ -89,6 +102,9 @@ async function shutdown(signal: string) {
   console.log(`${signal} received. Shutting down worker...`);
 
   try {
+    // Stop accepting new pings.
+    server.close();
+
     // Stop scheduler before closing queues.
     await recoveryScheduler.stop();
 
