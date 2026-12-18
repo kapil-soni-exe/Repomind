@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { prisma } from "@repomind/db";
 import { z } from "zod";
+import { after } from "next/server";
+import { wakeWorker } from "@/lib/wake-worker";
 
 import { getReviewQueue } from "@/lib/queue";
 import { handleInstallationEvent } from "@/lib/github-installation";
@@ -533,6 +535,7 @@ export async function POST(request: Request) {
         : "Enqueued review job:",
       reviewId,
     );
+    after(() => wakeWorker());
   } catch (error) {
     console.error("Failed to enqueue review job:", reviewId, error);
 
