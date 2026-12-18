@@ -20,6 +20,7 @@ const REVIEW_ACTIONS = new Set([
 const ENQUEUE_TIMEOUT_MS = 2_000;
 const DEFAULT_DAILY_REVIEW_LIMIT = 20;
 const MAX_FAILED_RETRIES = 3;
+const MAX_BODY_BYTES = 1_000_000;
 
 function getDailyReviewLimit(): number {
   const raw = process.env.DAILY_REVIEW_LIMIT;
@@ -161,6 +162,11 @@ async function enqueueReviewJob(
 }
 
 export async function POST(request: Request) {
+  const contentLength = Number(request.headers.get("content-length") ?? "0");
+  if (!Number.isFinite(contentLength) || contentLength > MAX_BODY_BYTES) {
+    return new Response("payload too large", { status: 413 });
+  }
+
   // 1. Read raw request body
   const body = await request.text();
 
