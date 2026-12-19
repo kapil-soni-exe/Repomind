@@ -35,9 +35,7 @@ jobs:
       - name: Lint web
         run: npm --prefix web run lint
 
-      - name: Typecheck web
-        run: npx tsc -p web/tsconfig.json --noEmit
-
+      # Build first: it generates Next.js types (LayoutProps etc.) that tsc needs.
       - name: Build web
         run: npm --prefix web run build
         env:
@@ -50,3 +48,6 @@ jobs:
           GITHUB_CLIENT_SECRET: ci-dummy
           GITHUB_APP_ID: "1"
           NEXT_PUBLIC_GITHUB_APP_INSTALL_URL: https://github.com/apps/example/installations/new
+
+      - name: Typecheck web
+        run: npx tsc -p web/tsconfig.json --noEmit
