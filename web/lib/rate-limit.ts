@@ -16,8 +16,8 @@ function getRedis(): Redis {
     // ioredis `rediss://` URL se TLS khud samajh leta hai.
     globalForRedis.rateLimitRedis = new Redis(url, {
       connectTimeout: 3_000,
+      commandTimeout:2_000,
       maxRetriesPerRequest: 1,
-      enableOfflineQueue: false,
     });
 
     globalForRedis.rateLimitRedis.on("error", (error) => {
