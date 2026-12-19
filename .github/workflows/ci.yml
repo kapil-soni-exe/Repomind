@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Cancel older runs of the same branch when a new commit arrives.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # postinstall runs `prisma generate` for packages/db.
+      - run: npm ci
+
+      - name: Typecheck worker
+        run: npm --prefix worker run typecheck
+
+      - name: Typecheck MCP server
+        run: npx tsc -p mcp-server/tsconfig.json --noEmit
+
+      - name: Lint web
+        run: npm --prefix web run lint
+
+      - name: Typecheck web
+        run: npx tsc -p web/tsconfig.json --noEmit
+
+      - name: Build web
+        run: npm --prefix web run build
+        env:
+          # Dummy values so the build does not need real secrets.
+          DATABASE_URL: postgresql://user:pass@localhost:5432/db
+          REDIS_URL: redis://localhost:6379
+          AUTH_SECRET: ci-dummy-secret
+          GITHUB_WEBHOOK_SECRET: ci-dummy
+          GITHUB_CLIENT_ID: ci-dummy
+          GITHUB_CLIENT_SECRET: ci-dummy
+          GITHUB_APP_ID: "1"
+          NEXT_PUBLIC_GITHUB_APP_INSTALL_URL: https://github.com/apps/example/installations/new
