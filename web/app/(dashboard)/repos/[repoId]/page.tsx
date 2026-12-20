@@ -14,6 +14,7 @@ import {
   StatusBadge,
   type ReviewStatusType,
 } from "@/components/ui/StatusBadge";
+import { AutoRefresh } from "@/components/review/AutoRefresh";
 
 type SeverityKey = "critical" | "high" | "medium" | "low";
 
@@ -138,9 +139,13 @@ async function RepoReviewsContent({
       : "—";
 
   const isInstalled = repo.installationId !== null;
+  const hasInProgressReview = reviews.some(
+    (review) => review.status === "PENDING" || review.status === "PROCESSING",
+  );
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
+      <AutoRefresh active={hasInProgressReview} />
       <div className="space-y-3">
         <Link
           href="/repos"

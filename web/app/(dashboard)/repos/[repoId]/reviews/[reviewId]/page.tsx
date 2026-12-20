@@ -11,6 +11,7 @@ import {
   type ReviewIssueItem,
 } from "@/components/review/ReviewFindings";
 import { RetryReviewForm } from "@/components/review/RetryReviewForm";
+import { AutoRefresh } from "@/components/review/AutoRefresh";
 import { retryReview } from "./actions";
 
 const SEVERITY_PRIORITY: Record<ReviewIssueItem["severity"], number> = {
@@ -88,9 +89,12 @@ async function ReviewDetailContent({
   const tokensIn = review.tokensIn ?? 0;
   const tokensOut = review.tokensOut ?? 0;
   const latencySeconds = ((review.latencyMs ?? 0) / 1000).toFixed(2);
+  const isInProgress =
+    review.status === "PENDING" || review.status === "PROCESSING";
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 space-y-7">
+      <AutoRefresh active={isInProgress} />
       <div className="space-y-3">
         <Link
           href={`/repos/${repoId}`}

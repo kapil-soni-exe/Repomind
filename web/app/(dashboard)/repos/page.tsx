@@ -6,6 +6,7 @@ import { ExternalLink, Plus } from "lucide-react";
 import { prisma } from "@repomind/db";
 import { auth } from "@/lib/auth";
 import { RepoList, type RepoListItem } from "@/components/dashboard/RepoList";
+import { AutoRefresh } from "@/components/review/AutoRefresh";
 import { getInstallUrl } from "@/lib/github-app";
 
 async function toggleRepo(formData: FormData) {
@@ -131,10 +132,16 @@ async function ReposContent() {
     };
   });
 
-   const installUrl = getInstallUrl();
+  const installUrl = getInstallUrl();
+  const hasInProgressReview = items.some(
+    (repo) =>
+      repo.latestReview?.status === "PENDING" ||
+      repo.latestReview?.status === "PROCESSING",
+  );
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
+      <AutoRefresh active={hasInProgressReview} />
       <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold text-[var(--ink-primary)]">
