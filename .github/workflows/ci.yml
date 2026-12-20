@@ -8,7 +8,7 @@ on:
 # Cancel older runs of the same branch when a new commit arrives.
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   check:
@@ -34,6 +34,9 @@ jobs:
 
       - name: Lint web
         run: npm --prefix web run lint
+
+      - name: Test web
+        run: npm --prefix web test
 
       # Build first: it generates Next.js types (LayoutProps etc.) that tsc needs.
       - name: Build web

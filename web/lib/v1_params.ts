@@ -11,9 +11,24 @@ export function parseLimit(
 }
 
 export function parseSince(raw: string | null): Date | null | undefined {
-  if (raw === null) return undefined; // param diya hi nahi
+  if (raw === null) return undefined; // param not provided
+
   const d = new Date(raw);
-  return Number.isNaN(d.getTime()) ? null : d; // null = invalid
+  if (Number.isNaN(d.getTime())) return null; // invalid
+
+  // JS silently rolls impossible dates over (2026-02-31 -> 2026-03-03).
+  // For date-only input, make sure the parsed date matches what was written.
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
+  if (match) {
+    const [, year, month, day] = match;
+    const roundTrips =
+      d.getUTCFullYear() === Number(year) &&
+      d.getUTCMonth() + 1 === Number(month) &&
+      d.getUTCDate() === Number(day);
+    if (!roundTrips) return null;
+  }
+
+  return d;
 }
 
 const INT32_MAX = 2_147_483_647;
