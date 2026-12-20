@@ -1,4 +1,3 @@
-
 import type { Job } from "bullmq";
 import { prisma } from "@repomind/db";
 import type { Issue, ReviewJobData } from "@repomind/shared";
@@ -22,6 +21,7 @@ import {
   HEARTBEAT_INTERVAL_MS,
   type ReviewClaim,
 } from "../lib/review-claim";
+import { toSafeErrorMessage } from "../lib/safe-error";
 
 const MAX_DIFF_CHARS = 40_000;
 
@@ -147,7 +147,9 @@ function startHeartbeat(claim: ReviewClaim) {
       stopped = true;
       clearInterval(timer);
       if (!abortController.signal.aborted) {
-        abortController.abort(new Error(`Review claim stopped: ${claim.reviewId}`));
+        abortController.abort(
+          new Error(`Review claim stopped: ${claim.reviewId}`),
+        );
       }
     },
 
@@ -186,7 +188,10 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
   const claim = await claimReview(reviewId);
 
   if (!claim) {
-    console.log("review could not be claimed; another worker may own it:", reviewId);
+    console.log(
+      "review could not be claimed; another worker may own it:",
+      reviewId,
+    );
     return;
   }
 
@@ -249,7 +254,11 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
         throw new Error(`Could not finish skipped review: ${reviewId}`);
       }
 
-      console.log("skipped (nothing reviewable):", reviewId, skippedFiles.length);
+      console.log(
+        "skipped (nothing reviewable):",
+        reviewId,
+        skippedFiles.length,
+      );
       return;
     }
 
@@ -305,7 +314,9 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
       const finished = await finishReviewClaim(claim, "COMPLETED");
 
       if (!finished) {
-        throw new Error(`Could not complete existing GitHub review: ${reviewId}`);
+        throw new Error(
+          `Could not complete existing GitHub review: ${reviewId}`,
+        );
       }
 
       console.log(
@@ -324,10 +335,7 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
       // AI analysis for this immutable (repoId, prNumber, headSha) is already
       // persisted in DB (e.g., an earlier postReview failed/timed out or an
       // older GitHub comment lacked the marker). Reuse DB findings without calling LLM.
-      console.log(
-        "Persisted DB review result exists, skipping LLM:",
-        reviewId,
-      );
+      console.log("Persisted DB review result exists, skipping LLM:", reviewId);
       summary = row.summary!;
       issuesForPosting = row.issues.map((issue) => ({
         file: issue.file,
@@ -394,16 +402,14 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
               tokensIn: ai.tokensIn,
               tokensOut: ai.tokensOut,
               latencyMs: ai.latencyMs,
-              costUsd: calculateCostUsd(
-                ai.model,
-                ai.tokensIn,
-                ai.tokensOut,
-              ),
+              costUsd: calculateCostUsd(ai.model, ai.tokensIn, ai.tokensOut),
             },
           });
 
           if (ownership.count !== 1) {
-            throw new Error(`Review claim lost before DB persistence: ${reviewId}`);
+            throw new Error(
+              `Review claim lost before DB persistence: ${reviewId}`,
+            );
           }
 
           await tx.issue.deleteMany({
@@ -484,9 +490,11 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
       totalTokensCount,
     );
   } catch (err) {
+    // Full error goes to server logs only.
+    console.error("Review failed:", reviewId, err);
     try {
       const failed = await finishReviewClaim(claim, "FAILED", {
-        errorMessage: String(err).slice(0, 500),
+        errorMessage: toSafeErrorMessage(err),
       });
 
       if (!failed) {
