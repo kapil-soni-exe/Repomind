@@ -10,6 +10,8 @@ import {
   ReviewFindings,
   type ReviewIssueItem,
 } from "@/components/review/ReviewFindings";
+import { RetryReviewForm } from "@/components/review/RetryReviewForm";
+import { retryReview } from "./actions";
 
 const SEVERITY_PRIORITY: Record<ReviewIssueItem["severity"], number> = {
   critical: 0,
@@ -170,6 +172,10 @@ async function ReviewDetailContent({
             </p>
           </div>
         </section>
+      )}
+
+      {review.status === "FAILED" && (
+        <RetryReviewForm action={retryReview.bind(null, repoId, reviewId)} />
       )}
 
       {/* AI Summary */}
