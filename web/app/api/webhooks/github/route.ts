@@ -17,7 +17,7 @@ const REVIEW_ACTIONS = new Set([
   "synchronize",
   "ready_for_review",
 ]);
-const ENQUEUE_TIMEOUT_MS = 2_000;
+const ENQUEUE_TIMEOUT_MS = 5_000;
 const DEFAULT_DAILY_REVIEW_LIMIT = 20;
 const MAX_FAILED_RETRIES = 3;
 const MAX_BODY_BYTES = 1_000_000;
@@ -541,9 +541,12 @@ export async function POST(request: Request) {
         : "Enqueued review job:",
       reviewId,
     );
-    after(() => wakeWorker());
   } catch (error) {
     console.error("Failed to enqueue review job:", reviewId, error);
+
+    // The PENDING row exists, so the worker's recovery sweep can pick it up
+    // once it is awake. Wake it even though the enqueue failed.
+    after(() => wakeWorker());
 
     return new Response("queue unavailable", { status: 503 });
   }

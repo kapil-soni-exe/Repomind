@@ -28,7 +28,7 @@ function createRedisConnection() {
       ? decodeURIComponent(redisUrl.password)
       : undefined,
     ...(redisUrl.protocol === "rediss:" ? { tls: {} } : {}),
-    connectTimeout: 5_000,
+    connectTimeout: 4_000,
     maxRetriesPerRequest: 1,
     enableOfflineQueue: false,
   };
