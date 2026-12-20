@@ -29,6 +29,9 @@ jobs:
       - name: Typecheck worker
         run: npm --prefix worker run typecheck
 
+      - name: Test worker
+        run: npm --prefix worker test
+
       - name: Typecheck MCP server
         run: npx tsc -p mcp-server/tsconfig.json --noEmit
 
