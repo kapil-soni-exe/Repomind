@@ -11,6 +11,7 @@ import {
   type TopbarRepo,
 } from "@/components/dashboard/DashboardTopbar";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { getInstallUrl } from "@/lib/github-app";
 
 function getInitials(name?: string | null, email?: string | null) {
@@ -86,15 +87,8 @@ async function AuthenticatedDashboardShell({
       <aside className="hidden md:flex md:w-56 md:shrink-0 md:flex-col md:justify-between border-r border-[var(--border-subtle)] bg-[var(--bg-sidebar)] md:sticky md:top-0 md:h-screen">
         <div>
           <div className="flex h-14 items-center justify-between border-b border-[var(--border-subtle)] px-4">
-            <Link href="/repos" className="flex items-center gap-2.5">
-              <span
-                aria-hidden="true"
-                style={{ backgroundColor: "var(--severity-critical)" }}
-                className="h-4 w-[3px]"
-              />
-              <span className="text-sm font-bold tracking-tight text-[var(--ink-primary)]">
-                RepoMind
-              </span>
+            <Link href="/repos" className="flex items-center">
+              <BrandLogo className="h-9 w-auto" />
             </Link>
             <span className="font-mono text-[11px] text-[var(--ink-muted)]">
               v1
@@ -162,15 +156,8 @@ async function AuthenticatedDashboardShell({
       {/* Compact Mobile Header */}
       <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] md:hidden">
         <div className="flex h-14 items-center justify-between px-4">
-          <Link href="/repos" className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              style={{ backgroundColor: "var(--severity-critical)" }}
-              className="h-4 w-[3px]"
-            />
-            <span className="text-sm font-bold tracking-tight text-[var(--ink-primary)]">
-              RepoMind
-            </span>
+          <Link href="/repos" className="flex items-center">
+            <BrandLogo className="h-8 w-auto" />
           </Link>
 
           <div className="flex items-center gap-2">
