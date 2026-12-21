@@ -19,14 +19,18 @@ If there is nothing wrong, return an empty issues array.`;
 
 export async function reviewDiff(
   diff: string,
-  options?: { abortSignal?: AbortSignal },
+  options?: { abortSignal?: AbortSignal; context?: string },
 ) {
   const modelName = process.env.GEMINI_MODEL;
   if (!modelName) throw new Error("GEMINI_MODEL is not set");
 
   options?.abortSignal?.throwIfAborted();
 
-  const basePrompt = `Review this diff:\n\n${numberDiffLines(diff)}`;
+  const related = options?.context
+    ? `Related files (reference only, do not report issues in them):\n${options.context}\n\n`
+    : "";
+
+  const basePrompt = `${related}Review this diff:\n\n${numberDiffLines(diff)}`;
   const start = Date.now();
 
   const run = (prompt: string) =>
@@ -56,7 +60,7 @@ export async function reviewDiff(
 
   return {
     review: result.output,
-    rawOutput:result.text,
+    rawOutput: result.text,
     model: modelName,
     tokensIn: result.usage.inputTokens ?? 0,
     tokensOut: result.usage.outputTokens ?? 0,

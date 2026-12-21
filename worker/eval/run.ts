@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { reviewDiff } from "../src/pipeline/call-llm";
+import { buildContext } from "../src/pipeline/build-context";
+
 
 type Expected = { file: string; lines: number[]; category: string };
-type Case = { id: string; diff: string; expected: Expected[] };
+type Case = { id: string; diff: string; expected: Expected[]; files:Record<string,string> };
 
 const DIR = join(process.cwd(), "eval/cases");
 
@@ -13,7 +15,8 @@ async function main() {
   for (const name of readdirSync(DIR).filter((f) => f.endsWith(".json")).sort()) {
     const c: Case = JSON.parse(readFileSync(join(DIR, name), "utf8"));
     try {
-      const { review } = await reviewDiff(c.diff);
+      const context = await buildContext(c.diff, async (p) => c.files[p] ?? null);  
+      const { review } = await reviewDiff(c.diff,{context});
       const left = [...review.issues];
       let hits = 0;
 
