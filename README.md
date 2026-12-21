@@ -87,7 +87,30 @@ The stdio MCP server (`mcp-server/src/index.ts`) exposes four tools over those e
 
 The MCP server reads `REPOMIND_API_KEY` and `REPOMIND_API_URL` from its environment. `REPOMIND_API_URL` defaults to `http://localhost:3000`, so point it at your deployed app to query a hosted instance.
 
-<!-- TODO: add a Claude Desktop / Cursor config snippet after it is tested against the live API -->
+### Claude Desktop
+
+Create an API key in the dashboard (Settings, API keys), then add this to
+`claude_desktop_config.json` and restart Claude Desktop:
+
+```json
+{
+  "mcpServers": {
+    "repomind": {
+      "command": "node",
+      "args": [
+        "<path-to-repo>/node_modules/tsx/dist/cli.mjs",
+        "<path-to-repo>/mcp-server/src/index.ts"
+      ],
+      "env": {
+        "REPOMIND_API_URL": "https://repomind-olive.vercel.app",
+        "REPOMIND_API_KEY": "rm_your_key_here"
+      }
+    }
+  }
+}
+```
+
+Verified with Claude Desktop on Windows. Cursor has not been tested.
 
 ## Running Locally
 

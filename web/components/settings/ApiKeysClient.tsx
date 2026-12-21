@@ -65,8 +65,11 @@ export function ApiKeysClient({
         {
           mcpServers: {
             repomind: {
-              command: "npx",
-              args: ["tsx", "mcp-server/src/index.ts"],
+              command: "node",
+              args: [
+                "<path-to-repo>/node_modules/tsx/dist/cli.mjs",
+                "<path-to-repo>/mcp-server/src/index.ts",
+              ],
               env: {
                 REPOMIND_API_URL: window.location.origin,
                 REPOMIND_API_KEY: revealedKey.rawKey,
