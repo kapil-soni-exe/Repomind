@@ -1,0 +1,11 @@
+{
+  "id": "001-missing-await",
+  "files": {
+    "src/db/users.ts": "export async function getUser(id: string) {\n  return { id, name: 'Asha' };\n}\n",
+    "src/profile.ts": "import { getUser } from './db/users';\n\nexport async function showName(id: string) {\n  const user = getUser(id);\n  return user.name;\n}\n"
+  },
+  "diff": "diff --git a/src/profile.ts b/src/profile.ts\n--- a/src/profile.ts\n+++ b/src/profile.ts\n@@ -1,3 +1,6 @@\n import { getUser } from './db/users';\n \n-export {};\n+export async function showName(id: string) {\n+  const user = getUser(id);\n+  return user.name;\n+}\n",
+  "expected": [
+    { "file": "src/profile.ts", "lines": [4, 5], "category": "bug" }
+  ]
+}
