@@ -5,6 +5,7 @@ import { after } from "next/server";
 import { wakeWorker } from "@/lib/wake-worker";
 
 import { getReviewQueue } from "@/lib/queue";
+import { rateLimit } from "@/lib/rate-limit";
 import { handleInstallationEvent } from "@/lib/github-installation";
 import {
   enqueueIfInstallationAuthorized,
@@ -21,6 +22,7 @@ const ENQUEUE_TIMEOUT_MS = 5_000;
 const DEFAULT_DAILY_REVIEW_LIMIT = 20;
 const MAX_FAILED_RETRIES = 3;
 const MAX_BODY_BYTES = 1_000_000;
+const WEBHOOK_IP_LIMIT_PER_MIN = 300;
 
 function getDailyReviewLimit(): number {
   const raw = process.env.DAILY_REVIEW_LIMIT;
@@ -38,8 +40,78 @@ function getDailyReviewLimit(): number {
   return parsed;
 }
 
+function getClientIp(request: Request): string {
+  const vercelIp = request.headers
+    .get("x-vercel-forwarded-for")
+    ?.split(",")[0]
+    ?.trim();
+  if (vercelIp) return vercelIp;
+
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+
+  const forwarded = request.headers
+    .get("x-forwarded-for")
+    ?.split(",")[0]
+    ?.trim();
+  return forwarded || "unknown";
+}
+
+type BodyReadResult =
+  | { ok: true; body: Buffer }
+  | { ok: false; reason: "too_large" | "read_error" };
+
+async function readBodyWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<BodyReadResult> {
+  if (!request.body) {
+    return { ok: true, body: Buffer.alloc(0) };
+  }
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        break;
+      }
+      if (!value || value.byteLength === 0) {
+        continue;
+      }
+
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try {
+          await reader.cancel();
+        } catch {
+          // Ignore cancel errors on closed streams.
+        }
+        return { ok: false, reason: "too_large" };
+      }
+
+      chunks.push(value);
+    }
+
+    return { ok: true, body: Buffer.concat(chunks, totalBytes) };
+  } catch (error) {
+    console.error("Failed to read webhook request stream:", error);
+    try {
+      await reader.cancel();
+    } catch {
+      // Ignore cancel errors on errored streams.
+    }
+    return { ok: false, reason: "read_error" };
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 function isValidSignature(
-  body: string,
+  body: Buffer,
   signatureHeader: string | null,
 ): boolean {
   const secret = process.env.GITHUB_WEBHOOK_SECRET;
@@ -162,18 +234,33 @@ async function enqueueReviewJob(
 }
 
 export async function POST(request: Request) {
-  const contentLength = Number(request.headers.get("content-length") ?? "0");
-  if (!Number.isFinite(contentLength) || contentLength > MAX_BODY_BYTES) {
-    return new Response("payload too large", { status: 413 });
+  // 0. Rate limit incoming webhook requests by IP before reading the body.
+  const limit = await rateLimit(
+    `webhook:ip:${getClientIp(request)}`,
+    WEBHOOK_IP_LIMIT_PER_MIN,
+  );
+  if (!limit.ok) {
+    return new Response("too many requests", {
+      status: 429,
+      headers: { "Retry-After": String(limit.retryAfter) },
+    });
   }
 
-  // 1. Read raw request body
-  const body = await request.text();
+  // 1. Read raw request body incrementally and enforce byte cap on the wire.
+  const bodyResult = await readBodyWithLimit(request, MAX_BODY_BYTES);
+  if (!bodyResult.ok) {
+    if (bodyResult.reason === "too_large") {
+      return new Response("payload too large", { status: 413 });
+    }
+    return new Response("invalid request body", { status: 400 });
+  }
 
-  // 2. Verify GitHub webhook signature
+  const rawBody = bodyResult.body;
+
+  // 2. Verify GitHub webhook signature against exact raw bytes.
   const signature = request.headers.get("x-hub-signature-256");
 
-  if (!isValidSignature(body, signature)) {
+  if (!isValidSignature(rawBody, signature)) {
     return new Response("invalid signature", { status: 401 });
   }
 
@@ -181,7 +268,7 @@ export async function POST(request: Request) {
   let payload: unknown;
 
   try {
-    payload = JSON.parse(body);
+    payload = JSON.parse(rawBody.toString("utf8"));
   } catch {
     console.error("Invalid webhook JSON");
 

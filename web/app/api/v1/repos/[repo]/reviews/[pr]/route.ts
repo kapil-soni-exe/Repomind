@@ -28,7 +28,34 @@ export async function GET(
   const review = await prisma.prReview.findFirst({
     where: { repoId: ownedRepo.id, prNumber },
     orderBy: { createdAt: "desc" },
-    include: { issues: true },
+    select: {
+      id: true,
+      prNumber: true,
+      prTitle: true,
+      headSha: true,
+      status: true,
+      summary: true,
+      model: true,
+      tokensIn: true,
+      tokensOut: true,
+      latencyMs: true,
+      costUsd: true,
+      errorMessage: true,
+      createdAt: true,
+      completedAt: true,
+      issues: {
+        select: {
+          id: true,
+          file: true,
+          line: true,
+          severity: true,
+          category: true,
+          title: true,
+          explanation: true,
+          suggestedFix: true,
+        },
+      },
+    },
   });
 
   if (!review) {
