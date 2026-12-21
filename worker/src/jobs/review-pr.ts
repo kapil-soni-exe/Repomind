@@ -12,7 +12,6 @@ import {
 } from "../pipeline/post-review";
 import { filterDiff } from "../pipeline/filter-diff";
 import { calculateCostUsd } from "../pipeline/cost";
-
 import {
   claimReview,
   heartbeatReview,
@@ -22,6 +21,8 @@ import {
   type ReviewClaim,
 } from "../lib/review-claim";
 import { toSafeErrorMessage } from "../lib/safe-error";
+import { buildContext } from "../pipeline/build-context";
+import { createGithubReader } from "../pipeline/read-file";
 
 const MAX_DIFF_CHARS = 40_000;
 
@@ -358,7 +359,29 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
         );
       }
 
-      const ai = await reviewDiff(diff, { abortSignal: heartbeat.signal });
+      let context = "";
+      try {
+        const readFile = await createGithubReader(
+          installationId,
+          row.repo.fullName,
+          row.headSha,
+          heartbeat.signal,
+        );
+        context = await buildContext(diff, readFile);
+      } catch (error) {
+        heartbeat.signal.throwIfAborted();
+        console.warn(
+          "context build failed, reviewing diff only:",
+          reviewId,
+          toSafeErrorMessage(error),
+        );
+      }
+      console.log("context chars:", context.length);
+
+      const ai = await reviewDiff(diff, {
+        abortSignal: heartbeat.signal,
+        context,
+      });
 
       await heartbeat.assertOwnership();
 

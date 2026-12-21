@@ -7,7 +7,7 @@ const MAX_CHARS = 20_000;
 
 export async function buildContext(diff: string, readFile: ReadFile) {
   const changed = [...diff.matchAll(/^\+\+\+ b\/(.+)$/gm)].map((m) => m[1].trim());
-  const seen = new Set(changed);
+  const seen = new Set<string>(changed);
   let context = "";
 
   for (const file of changed) {

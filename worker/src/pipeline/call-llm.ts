@@ -27,7 +27,7 @@ export async function reviewDiff(
   options?.abortSignal?.throwIfAborted();
 
   const related = options?.context
-    ? `Related files (reference only, do not report issues in them):\n${options.context}\n\n`
+    ? `Related files (for reference; report issues only on added lines in the diff):\n${options.context}\n\n`
     : "";
 
   const basePrompt = `${related}Review this diff:\n\n${numberDiffLines(diff)}`;
