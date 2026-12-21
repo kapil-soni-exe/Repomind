@@ -2,7 +2,7 @@ import type { Job } from "bullmq";
 import { prisma } from "@repomind/db";
 import type { Issue, ReviewJobData } from "@repomind/shared";
 
-import { fetchPrDiff } from "../pipeline/fetch-diff";
+import { fetchCompareDiff, fetchPrDiff } from "../pipeline/fetch-diff";
 import { reviewDiff } from "../pipeline/call-llm";
 import { parseValidLines, splitIssues } from "../pipeline/map-lines";
 import {
@@ -23,6 +23,7 @@ import {
 import { toSafeErrorMessage } from "../lib/safe-error";
 import { buildContext } from "../pipeline/build-context";
 import { createGithubReader } from "../pipeline/read-file";
+import { findBaseReview } from "../lib/find-base-review";
 
 const MAX_DIFF_CHARS = 40_000;
 
@@ -234,12 +235,24 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
 
     await heartbeat.assertOwnership();
 
-    const rawDiff = await fetchPrDiff(
-      installationId,
-      row.repo.fullName,
-      row.prNumber,
-      { abortSignal: heartbeat.signal },
-    );
+    const base = await findBaseReview(row);
+    const incremental = base
+      ? await fetchCompareDiff(
+          installationId,
+          row.repo.fullName,
+          base.headSha,
+          row.headSha,
+          {
+            abortSignal: heartbeat.signal,
+          },
+        )
+      : null;
+    const rawDiff =
+      incremental ??
+      (await fetchPrDiff(installationId, row.repo.fullName, row.prNumber, {
+        abortSignal: heartbeat.signal,
+      }));
+    console.log("review mode:", incremental === null ? "full" : "incremental");
 
     await heartbeat.assertOwnership();
 
