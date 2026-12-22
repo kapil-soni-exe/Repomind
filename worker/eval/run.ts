@@ -32,6 +32,7 @@ async function main() {
       found += hits;
       extra += left.length;
       console.log(`${c.id}: ${hits}/${c.expected.length} found, ${left.length} extra`);
+      console.log(review.issues.map((i) => ({ line: i.line, fix: i.fix })));
       if (left.length) console.log(left);
     } catch (err) {
       errors++;
