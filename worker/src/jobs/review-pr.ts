@@ -25,6 +25,8 @@ import { buildContext } from "../pipeline/build-context";
 import { createGithubReader } from "../pipeline/read-file";
 import { findBaseReview } from "../lib/find-base-review";
 import { parseAddedLines, validateFix } from "../pipeline/validate-fix";
+import { takeSnippet } from "../pipeline/track-issues";
+import { resolveOldIssues } from "../lib/resolve-issues";
 
 const MAX_DIFF_CHARS = 40_000;
 
@@ -476,6 +478,7 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
             data: reviewedIssues.map((issue) => ({
               reviewId,
               ...issue,
+              snippet: takeSnippet(issue, added),
             })),
           });
         },
@@ -534,6 +537,22 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
     if (!completed) {
       throw new Error(
         `GitHub review posted but DB claim was lost before completion: ${reviewId}`,
+      );
+    }
+
+    try {
+      const count = await resolveOldIssues({
+        review: row,
+        installationId,
+        fullName: row.repo.fullName,
+        signal: heartbeat.signal,
+      });
+      console.log("resolved old issues:", count);
+    } catch (error) {
+      console.warn(
+        "issue tracking failed:",
+        reviewId,
+        toSafeErrorMessage(error),
       );
     }
 
