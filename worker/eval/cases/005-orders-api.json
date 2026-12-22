@@ -1,0 +1,64 @@
+{
+  "id": "005-orders-api",
+  "files": {
+    "src/db/orders.ts": "export type Order = { id: string; userId: string; total: number };\n\n// Returns null when the order does not exist.\nexport async function findOrder(id: string): Promise<Order | null> {\n  return null;\n}\n\nexport async function query(sql: string, params: unknown[] = []): Promise<unknown[]> {\n  return [];\n}",
+    "src/lib/auth.ts": "export type Session = { userId: string; role: \"user\" | \"admin\" };\n\n// Returns null when the request is not logged in.\nexport function getSession(token: string | undefined): Session | null {\n  return null;\n}",
+    "src/lib/mailer.ts": "const SMTP_HOST = process.env.SMTP_HOST ?? \"localhost\";\nconst SMTP_PASSWORD = \"Sup3rSecret!2024\";\n\nexport function mailerConfig() {\n  return { host: SMTP_HOST, password: SMTP_PASSWORD };\n}\n",
+    "src/routes/orders.ts": "import { findOrder, query } from \"../db/orders\";\nimport { getSession } from \"../lib/auth\";\n\nexport async function getOrder(token: string | undefined, id: string) {\n  const session = getSession(token);\n  const order = await findOrder(id);\n  if (session.userId !== order.userId) {\n    throw new Error(\"Forbidden\");\n  }\n  return order;\n}\n\nexport async function searchOrders(userId: string, status: string) {\n  const sql = \"SELECT * FROM orders WHERE user_id = '\" + userId + \"' AND status = '\" + status + \"'\";\n  return query(sql);\n}\n\nexport async function cancelOrder(id: string) {\n  const order = await findOrder(id);\n  if (!order) return false;\n  query(\"UPDATE orders SET status = 'cancelled' WHERE id = $1\", [id]);\n  return true;\n}\n\nexport async function listTotals(ids: string[]) {\n  const orders = await Promise.all(ids.map((id) => findOrder(id)));\n  return orders.filter((o): o is NonNullable<typeof o> => o !== null).map((o) => o.total);\n}\n"
+  },
+  "diff": "diff --git a/src/lib/mailer.ts b/src/lib/mailer.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/lib/mailer.ts\n@@ -0,0 +1,6 @@\n+const SMTP_HOST = process.env.SMTP_HOST ?? \"localhost\";\n+const SMTP_PASSWORD = \"Sup3rSecret!2024\";\n+\n+export function mailerConfig() {\n+  return { host: SMTP_HOST, password: SMTP_PASSWORD };\n+}\ndiff --git a/src/routes/orders.ts b/src/routes/orders.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/routes/orders.ts\n@@ -0,0 +1,28 @@\n+import { findOrder, query } from \"../db/orders\";\n+import { getSession } from \"../lib/auth\";\n+\n+export async function getOrder(token: string | undefined, id: string) {\n+  const session = getSession(token);\n+  const order = await findOrder(id);\n+  if (session.userId !== order.userId) {\n+    throw new Error(\"Forbidden\");\n+  }\n+  return order;\n+}\n+\n+export async function searchOrders(userId: string, status: string) {\n+  const sql = \"SELECT * FROM orders WHERE user_id = '\" + userId + \"' AND status = '\" + status + \"'\";\n+  return query(sql);\n+}\n+\n+export async function cancelOrder(id: string) {\n+  const order = await findOrder(id);\n+  if (!order) return false;\n+  query(\"UPDATE orders SET status = 'cancelled' WHERE id = $1\", [id]);\n+  return true;\n+}\n+\n+export async function listTotals(ids: string[]) {\n+  const orders = await Promise.all(ids.map((id) => findOrder(id)));\n+  return orders.filter((o): o is NonNullable<typeof o> => o !== null).map((o) => o.total);\n+}\n",
+  "expected": [
+    {
+      "file": "src/lib/mailer.ts",
+      "lines": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "category": "security",
+      "fix": {
+        "mustMatch": "process\\.env"
+      }
+    },
+    {
+      "file": "src/routes/orders.ts",
+      "lines": [
+        5,
+        6,
+        7,
+        8,
+        9
+      ],
+      "category": "bug"
+    },
+    {
+      "file": "src/routes/orders.ts",
+      "lines": [
+        12,
+        13,
+        14,
+        15,
+        16
+      ],
+      "category": "security",
+      "fix": {
+        "mustMatch": "\\$1|\\?"
+      }
+    },
+    {
+      "file": "src/routes/orders.ts",
+      "lines": [
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "category": "bug",
+      "fix": {
+        "mustMatch": "await"
+      }
+    }
+  ]
+}
