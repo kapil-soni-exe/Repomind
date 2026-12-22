@@ -121,6 +121,7 @@ model Issue {
   title        String
   explanation  String
   suggestedFix String?
+  fix Json?
 
   @@index([reviewId])
 }

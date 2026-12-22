@@ -9,24 +9,39 @@ Review ONLY added lines (a tag followed by "+").
 "line" must be exactly the number inside the [L..] tag of the added line where the problem is. Never guess or calculate a line number.
 Look specifically for: SQL or command injection, hardcoded credentials or secrets,
 authentication or authorization bypass, unsafe handling of user input,
-missing error handling, resource leaks, and obvious logic errors.
+missing error handling, resource leaks, and obvious logic errors,
+values that can be null or undefined (check the related files for return types and comments) and are used without a check,
+async calls whose Promise is not awaited or handled,
+sensitive data (passwords, tokens, personal data) written to logs.
 Report each distinct problem as its own issue.
-Report real problems only.Explain only what the code actually does. Before stating a consequence
+Report real problems only. Explain only what the code actually does. Before stating a consequence
 (which exception is thrown, what value is returned), be sure it is what the language really does.
 If you are not sure of the exact behavior, describe the risk in general terms instead of guessing.
- Do not invent issues.
-If there is nothing wrong, return an empty issues array.`;
+Do not invent issues.
+If there is nothing wrong, return an empty issues array.
+
+When you can fix an issue safely by replacing consecutive added lines in the same file, set "fix".
+"startLine" and "endLine" are [L..] numbers (inclusive). "replacement" is the exact new code for those lines,
+with the original indentation, without [L..] tags or "+" signs.
+Make the fix as small as possible: replace only the lines that must change, and never include unrelated lines.
+For a hardcoded secret, replace the literal with process.env.<DESCRIPTIVE_NAME> (for example process.env.API_KEY) and keep the rest of the code working.
+If the fix needs several lines, include all of them in the replacement.
+Omit "fix" only when the right change depends on code you cannot see or on a design decision.`;
 
 export async function reviewDiff(
   diff: string,
-  options?: { abortSignal?: AbortSignal },
+  options?: { abortSignal?: AbortSignal; context?: string },
 ) {
   const modelName = process.env.GEMINI_MODEL;
   if (!modelName) throw new Error("GEMINI_MODEL is not set");
 
   options?.abortSignal?.throwIfAborted();
 
-  const basePrompt = `Review this diff:\n\n${numberDiffLines(diff)}`;
+  const related = options?.context
+    ? `Related files (for reference; report issues only on added lines in the diff):\n${options.context}\n\n`
+    : "";
+
+  const basePrompt = `${related}Review this diff:\n\n${numberDiffLines(diff)}`;
   const start = Date.now();
 
   const run = (prompt: string) =>
@@ -56,7 +71,7 @@ export async function reviewDiff(
 
   return {
     review: result.output,
-    rawOutput:result.text,
+    rawOutput: result.text,
     model: modelName,
     tokensIn: result.usage.inputTokens ?? 0,
     tokensOut: result.usage.outputTokens ?? 0,

@@ -2,7 +2,7 @@ import type { Job } from "bullmq";
 import { prisma } from "@repomind/db";
 import type { Issue, ReviewJobData } from "@repomind/shared";
 
-import { fetchPrDiff } from "../pipeline/fetch-diff";
+import { fetchCompareDiff, fetchPrDiff } from "../pipeline/fetch-diff";
 import { reviewDiff } from "../pipeline/call-llm";
 import { parseValidLines, splitIssues } from "../pipeline/map-lines";
 import {
@@ -12,7 +12,6 @@ import {
 } from "../pipeline/post-review";
 import { filterDiff } from "../pipeline/filter-diff";
 import { calculateCostUsd } from "../pipeline/cost";
-
 import {
   claimReview,
   heartbeatReview,
@@ -22,6 +21,10 @@ import {
   type ReviewClaim,
 } from "../lib/review-claim";
 import { toSafeErrorMessage } from "../lib/safe-error";
+import { buildContext } from "../pipeline/build-context";
+import { createGithubReader } from "../pipeline/read-file";
+import { findBaseReview } from "../lib/find-base-review";
+import { parseAddedLines, validateFix } from "../pipeline/validate-fix";
 
 const MAX_DIFF_CHARS = 40_000;
 
@@ -233,12 +236,24 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
 
     await heartbeat.assertOwnership();
 
-    const rawDiff = await fetchPrDiff(
-      installationId,
-      row.repo.fullName,
-      row.prNumber,
-      { abortSignal: heartbeat.signal },
-    );
+    const base = await findBaseReview(row);
+    const incremental = base
+      ? await fetchCompareDiff(
+          installationId,
+          row.repo.fullName,
+          base.headSha,
+          row.headSha,
+          {
+            abortSignal: heartbeat.signal,
+          },
+        )
+      : null;
+    const rawDiff =
+      incremental ??
+      (await fetchPrDiff(installationId, row.repo.fullName, row.prNumber, {
+        abortSignal: heartbeat.signal,
+      }));
+    console.log("review mode:", incremental === null ? "full" : "incremental");
 
     await heartbeat.assertOwnership();
 
@@ -347,6 +362,9 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
         ...(issue.suggestedFix !== null
           ? { suggestedFix: issue.suggestedFix }
           : {}),
+        ...(issue.fix !== null
+          ? { fix: issue.fix as unknown as Issue["fix"] }
+          : {}),
       }));
       totalIssuesCount = issuesForPosting.length;
       totalTokensCount = (row.tokensIn ?? 0) + (row.tokensOut ?? 0);
@@ -358,12 +376,50 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
         );
       }
 
-      const ai = await reviewDiff(diff, { abortSignal: heartbeat.signal });
+      let context = "";
+      try {
+        const readFile = await createGithubReader(
+          installationId,
+          row.repo.fullName,
+          row.headSha,
+          heartbeat.signal,
+        );
+        context = await buildContext(diff, readFile);
+      } catch (error) {
+        heartbeat.signal.throwIfAborted();
+        console.warn(
+          "context build failed, reviewing diff only:",
+          reviewId,
+          toSafeErrorMessage(error),
+        );
+      }
+      console.log("context chars:", context.length);
+
+      const ai = await reviewDiff(diff, {
+        abortSignal: heartbeat.signal,
+        context,
+      });
 
       await heartbeat.assertOwnership();
 
-      summary = buildSummary(ai.review.issues);
-      issuesForPosting = ai.review.issues;
+      const added = parseAddedLines(diff);
+      const reviewedIssues: Issue[] = ai.review.issues.map(
+        ({ fix: _raw, ...issue }) => {
+          const fix = validateFix({ ...issue, fix: _raw }, added);
+          return fix ? { ...issue, fix } : issue;
+        },
+      );
+
+      console.log(
+        "fix per issue:",
+        ai.review.issues.map((i, n) => ({
+          raw: i.fix ? `${i.fix.startLine}-${i.fix.endLine}` : "none",
+          validated: reviewedIssues[n].fix ? "ok" : "dropped",
+        })),
+      );
+
+      summary = buildSummary(reviewedIssues);
+      issuesForPosting = reviewedIssues;
       totalIssuesCount = ai.review.issues.length;
       totalTokensCount = ai.tokensIn + ai.tokensOut;
 
@@ -417,7 +473,7 @@ export async function processReviewJob(job: Job<ReviewJobData>) {
           });
 
           await tx.issue.createMany({
-            data: ai.review.issues.map((issue) => ({
+            data: reviewedIssues.map((issue) => ({
               reviewId,
               ...issue,
             })),

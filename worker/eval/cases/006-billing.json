@@ -1,0 +1,55 @@
+{
+  "id": "006-billing",
+  "files": {
+    "src/lib/db.ts": "export type Connection = {\n  query(sql: string, params?: unknown[]): Promise<{ rowCount: number }>;\n  release(): void;\n};\n\n// Every connection must be released, otherwise the pool runs out.\nexport async function getConnection(): Promise<Connection> {\n  throw new Error(\"not implemented\");\n}",
+    "src/lib/payments.ts": "// Throws when the card is declined.\nexport async function chargeCard(userId: string, amount: number): Promise<void> {}",
+    "src/routes/login.ts": "export async function login(email: string, password: string) {\n  console.log(\"login attempt\", email, password);\n  return email.length > 0 && password.length > 0;\n}\n",
+    "src/services/billing.ts": "import { getConnection } from \"../lib/db\";\nimport { chargeCard } from \"../lib/payments\";\n\nexport async function saveInvoice(userId: string, amount: number) {\n  const conn = await getConnection();\n  const result = await conn.query(\"INSERT INTO invoices (user_id, amount) VALUES ($1, $2)\", [userId, amount]);\n  if (result.rowCount === 0) {\n    throw new Error(\"Invoice not saved\");\n  }\n  conn.release();\n  return result.rowCount;\n}\n\nexport async function payInvoice(userId: string, amount: number) {\n  try {\n    await chargeCard(userId, amount);\n  } catch (err) {\n    // ignore\n  }\n  return { paid: true };\n}\n\nexport async function countInvoices(userId: string) {\n    const conn = await getConnection();\n  try {\n    const result = await conn.query(\"SELECT COUNT(*) FROM invoices WHERE user_id = $1\", [userId]);\n    return result.rowCount;\n  } finally {\n    conn.release();\n  }\n}\n"
+  },
+  "diff": "diff --git a/src/routes/login.ts b/src/routes/login.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/routes/login.ts\n@@ -0,0 +1,4 @@\n+export async function login(email: string, password: string) {\n+  console.log(\"login attempt\", email, password);\n+  return email.length > 0 && password.length > 0;\n+}\ndiff --git a/src/services/billing.ts b/src/services/billing.ts\nnew file mode 100644\n--- /dev/null\n+++ b/src/services/billing.ts\n@@ -0,0 +1,31 @@\n+import { getConnection } from \"../lib/db\";\n+import { chargeCard } from \"../lib/payments\";\n+\n+export async function saveInvoice(userId: string, amount: number) {\n+  const conn = await getConnection();\n+  const result = await conn.query(\"INSERT INTO invoices (user_id, amount) VALUES ($1, $2)\", [userId, amount]);\n+  if (result.rowCount === 0) {\n+    throw new Error(\"Invoice not saved\");\n+  }\n+  conn.release();\n+  return result.rowCount;\n+}\n+\n+export async function payInvoice(userId: string, amount: number) {\n+  try {\n+    await chargeCard(userId, amount);\n+  } catch (err) {\n+    // ignore\n+  }\n+  return { paid: true };\n+}\n+\n+export async function countInvoices(userId: string) {\n+    const conn = await getConnection();\n+  try {\n+    const result = await conn.query(\"SELECT COUNT(*) FROM invoices WHERE user_id = $1\", [userId]);\n+    return result.rowCount;\n+  } finally {\n+    conn.release();\n+  }\n+}\n",
+  "expected": [
+    {
+      "file": "src/routes/login.ts",
+      "lines": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "category": "security"
+    },
+    {
+      "file": "src/services/billing.ts",
+      "lines": [
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11
+      ],
+      "category": "bug",
+      "fix": {
+        "mustMatch": "release"
+      }
+    },
+    {
+      "file": "src/services/billing.ts",
+      "lines": [
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "category": "bug"
+    }
+  ]
+}

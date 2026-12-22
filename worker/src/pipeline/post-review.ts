@@ -1,14 +1,33 @@
 import type { Issue } from "@repomind/shared";
 import { getInstallationOctokit } from "./github-client";
 
-function commentBody(i: Issue) {
-  const fix = i.suggestedFix
-    ? `\n\n**Suggested fix:** ${i.suggestedFix}`
-    : "";
-
-  return `**${i.severity.toUpperCase()}** (${i.category}): ${i.title}\n\n${i.explanation}${fix}`;
+// Builds a GitHub suggestion block. GitHub renders it as a diff with a
+// "Commit suggestion" button, so the reviewer can apply the fix in one click.
+function suggestionBlock(code: string) {
+  // If the code itself contains backticks, use a longer fence so the block does not break.
+  const longest = Math.max(
+    0,
+    ...(code.match(/`+/g) ?? []).map((m) => m.length),
+  );
+  const fence = "`".repeat(Math.max(3, longest + 1));
+  return `${fence}suggestion\n${code}\n${fence}`;
 }
 
+// Body of one inline comment.
+// With a validated fix we post a suggestion block, otherwise the old plain-text suggestion.
+function commentBody(i: Issue) {
+  const head = `**${i.severity.toUpperCase()}** (${i.category}): ${i.title}\n\n${i.explanation}`;
+
+  if (i.fix) {
+    return `${head}\n\n**Suggested change:**\n${suggestionBlock(i.fix.replacement)}`;
+  }
+
+  const fix = i.suggestedFix ? `\n\n**Suggested fix:** ${i.suggestedFix}` : "";
+  return `${head}${fix}`;
+}
+
+// Top-level review body: the summary, findings that cannot be shown inline, and
+// a hidden marker that lets us detect (after a retry) that this review is already posted.
 function buildBody(summary: string, findings: Issue[], marker: string) {
   let body = `## RepoMind review\n\n${summary}`;
 
@@ -26,6 +45,7 @@ function buildBody(summary: string, findings: Issue[], marker: string) {
   return `${body}\n\n${marker}`;
 }
 
+// GitHub answers 422 when an inline comment points at a line it cannot attach to.
 function isValidationError(err: unknown): boolean {
   return (
     typeof err === "object" &&
@@ -35,6 +55,7 @@ function isValidationError(err: unknown): boolean {
   );
 }
 
+// True if a review with this review's marker already exists on the PR.
 export async function hasReviewBeenPosted(args: {
   reviewId: string;
   installationId: number;
@@ -64,9 +85,7 @@ export async function hasReviewBeenPosted(args: {
     },
   );
 
-  return existingReviews.some((review) =>
-    review.body?.includes(marker),
-  );
+  return existingReviews.some((review) => review.body?.includes(marker));
 }
 
 export async function postReview(args: {
@@ -104,8 +123,8 @@ export async function postReview(args: {
     },
   );
 
-  const alreadyPosted = existingReviews.some(
-    (review) => review.body?.includes(marker),
+  const alreadyPosted = existingReviews.some((review) =>
+    review.body?.includes(marker),
   );
 
   if (alreadyPosted) {
@@ -113,9 +132,17 @@ export async function postReview(args: {
     return;
   }
 
+  // start_line / start_side are only set for multi-line comments.
   const createReview = (
     body: string,
-    comments: { path: string; line: number; side: "RIGHT"; body: string }[],
+    comments: {
+      path: string;
+      line: number;
+      side: "RIGHT";
+      start_line?: number;
+      start_side?: "RIGHT";
+      body: string;
+    }[],
   ) =>
     octokit.request("POST /repos/{owner}/{repo}/pulls/{pull_number}/reviews", {
       owner,
@@ -133,12 +160,25 @@ export async function postReview(args: {
   try {
     await createReview(
       buildBody(args.summary, args.outside, marker),
-      args.inline.map((i) => ({
-        path: i.file,
-        line: i.line,
-        side: "RIGHT" as const,
-        body: commentBody(i),
-      })),
+      args.inline.map((i) => {
+        // A suggestion replaces exactly the lines the comment is attached to,
+        // so with a fix the comment must cover the fix range, not the issue line.
+        const range = i.fix
+          ? {
+              line: i.fix.endLine,
+              ...(i.fix.startLine < i.fix.endLine
+                ? { start_line: i.fix.startLine, start_side: "RIGHT" as const }
+                : {}),
+            }
+          : { line: i.line };
+
+        return {
+          path: i.file,
+          side: "RIGHT" as const,
+          ...range,
+          body: commentBody(i),
+        };
+      }),
     );
   } catch (err) {
     // 422 = GitHub rejected an inline line. Nothing was posted, so a
@@ -163,6 +203,7 @@ export async function postReview(args: {
 
 const SKIP_MARKER = "<!-- repomind-skipped -->";
 
+// Posts one "this PR was skipped" comment (for example, diff too large).
 export async function postSkipNotice(args: {
   installationId: number;
   fullName: string;
