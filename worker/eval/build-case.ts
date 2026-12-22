@@ -19,7 +19,7 @@ if (!id)
   throw new Error("usage: npx tsx eval/build-case.ts <case-folder-name>");
 
 const root = join(process.cwd(), "eval/src-cases", id);
-const MARKER = /\s*\/\/@bug\s+(\w+)(?:\s*\|\s*(.+?))?\s*$/;
+const MARKER = /\s*\/\/@bug\s+(\w+)(?:\s+\+(\d+))?(?:\s*\|\s*(.+?))?\s*$/;
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -56,11 +56,12 @@ for (const p of walk(addedDir).sort()) {
     const n = i + 1;
     expected.push({
       file: path,
-      lines: Array.from({ length: 5 }, (_, k) => n - 2 + k).filter(
-        (x) => x >= 1,
-      ), // the model may report a neighbouring line, // the model may report a neighbouring line
+      lines: Array.from(
+        { length: 5 + Number(m[2] ?? 0) },
+        (_, k) => n - 2 + k,
+      ).filter((x) => x >= 1),
       category: m[1],
-      ...(m[2] ? { fix: { mustMatch: m[2] } } : {}),
+      ...(m[3] ? { fix: { mustMatch: m[3] } } : {}),
     });
     return raw.replace(MARKER, "");
   });

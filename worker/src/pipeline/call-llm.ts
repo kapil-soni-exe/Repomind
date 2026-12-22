@@ -9,7 +9,10 @@ Review ONLY added lines (a tag followed by "+").
 "line" must be exactly the number inside the [L..] tag of the added line where the problem is. Never guess or calculate a line number.
 Look specifically for: SQL or command injection, hardcoded credentials or secrets,
 authentication or authorization bypass, unsafe handling of user input,
-missing error handling, resource leaks, and obvious logic errors.
+missing error handling, resource leaks, and obvious logic errors,
+values that can be null or undefined (check the related files for return types and comments) and are used without a check,
+async calls whose Promise is not awaited or handled,
+sensitive data (passwords, tokens, personal data) written to logs.
 Report each distinct problem as its own issue.
 Report real problems only. Explain only what the code actually does. Before stating a consequence
 (which exception is thrown, what value is returned), be sure it is what the language really does.
@@ -21,7 +24,9 @@ When you can fix an issue safely by replacing consecutive added lines in the sam
 "startLine" and "endLine" are [L..] numbers (inclusive). "replacement" is the exact new code for those lines,
 with the original indentation, without [L..] tags or "+" signs.
 Make the fix as small as possible: replace only the lines that must change, and never include unrelated lines.
-If you are not sure, omit "fix".`;
+For a hardcoded secret, replace the literal with process.env.<DESCRIPTIVE_NAME> (for example process.env.API_KEY) and keep the rest of the code working.
+If the fix needs several lines, include all of them in the replacement.
+Omit "fix" only when the right change depends on code you cannot see or on a design decision.`;
 
 export async function reviewDiff(
   diff: string,
