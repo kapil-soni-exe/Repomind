@@ -8,5 +8,6 @@
     "esModuleInterop": true,
     "skipLibCheck": true
   },
-  "include": ["src","eval"]
+  "include": ["src","eval"],
+  "exclude": ["node_modules", "eval/src-cases"]
 }
