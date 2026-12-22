@@ -11,15 +11,17 @@ Look specifically for: SQL or command injection, hardcoded credentials or secret
 authentication or authorization bypass, unsafe handling of user input,
 missing error handling, resource leaks, and obvious logic errors.
 Report each distinct problem as its own issue.
-Report real problems only.Explain only what the code actually does. Before stating a consequence
+Report real problems only. Explain only what the code actually does. Before stating a consequence
 (which exception is thrown, what value is returned), be sure it is what the language really does.
 If you are not sure of the exact behavior, describe the risk in general terms instead of guessing.
- Do not invent issues.
+Do not invent issues.
 If there is nothing wrong, return an empty issues array.
+
 When you can fix an issue safely by replacing consecutive added lines in the same file, set "fix".
 "startLine" and "endLine" are [L..] numbers (inclusive). "replacement" is the exact new code for those lines,
-with the original indentation, without [L..] tags or "+" signs. If you are not sure, omit "fix".
-`;
+with the original indentation, without [L..] tags or "+" signs.
+Make the fix as small as possible: replace only the lines that must change, and never include unrelated lines.
+If you are not sure, omit "fix".`;
 
 export async function reviewDiff(
   diff: string,
