@@ -23,11 +23,11 @@
     "dotenv": "^18.0.10",
     "ioredis": "^6.1.1",
     "octokit": "^5.0.7",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "typescript": "~6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "typescript": "~6.0",
     "vitest": "^5.1.2"
   }
 }
