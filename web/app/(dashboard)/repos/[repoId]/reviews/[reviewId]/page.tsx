@@ -152,9 +152,11 @@ async function ReviewDetailContent({
         explanation: issue.explanation,
         suggestedFix: issue.suggestedFix,
         fix: parsedFix?.success ? parsedFix.data : null,
+        originalCode: issue.originalCode,
         snippet: issue.snippet,
         status: issue.status,
         resolvedSha: issue.resolvedSha,
+        fixCommitSha: issue.fixCommitSha,
       };
     });
 
@@ -352,6 +354,8 @@ async function ReviewDetailContent({
 
       {/* Findings Grouped by File */}
       <ReviewFindings
+        repoId={repoId}
+        reviewId={review.id}
         issues={sortedIssues}
         reviewStatus={review.status}
         errorMessage={review.errorMessage}

@@ -20,6 +20,7 @@ import {
   SeverityBadge,
   type IssueSeverityType,
 } from "@/components/review/SeverityBadge";
+import { ApplyFixButton } from "@/components/review/ApplyFixButton";
 
 export interface IssueFixData {
   startLine: number;
@@ -37,15 +38,73 @@ export interface ReviewIssueItem {
   explanation: string;
   suggestedFix: string | null;
   fix: IssueFixData | null;
+  originalCode: string | null;
   snippet: string | null;
   status: string;
   resolvedSha: string | null;
+  fixCommitSha: string | null;
 }
 
 interface ReviewFindingsProps {
+  repoId: string;
+  reviewId: string;
   issues: ReviewIssueItem[];
   reviewStatus: ReviewStatusType;
   errorMessage?: string | null;
+}
+
+function NumberedCodeBlock({
+  code,
+  startLine,
+  variant,
+}: {
+  code: string;
+  startLine: number;
+  variant: "removed" | "added";
+}) {
+  const lines = code === "" ? [""] : code.replace(/\r\n/g, "\n").split("\n");
+  const isRemoved = variant === "removed";
+  const marker = isRemoved ? "-" : "+";
+  const srLabel = isRemoved ? "removed" : "added";
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-max min-w-full border-collapse font-mono text-xs leading-5">
+        <tbody>
+          {lines.map((line, index) => {
+            const lineNumber = startLine + index;
+            return (
+              <tr
+                key={`${variant}-${lineNumber}-${index}`}
+                className={
+                  isRemoved
+                    ? "text-[var(--diff-del-ink)]"
+                    : "text-[var(--diff-add-ink)]"
+                }
+              >
+                <td className="w-10 select-none border-r border-[var(--border-subtle)] px-2 py-0.5 text-right tabular-nums text-[var(--ink-muted)] opacity-80">
+                  {lineNumber}
+                </td>
+                <td
+                  className={`w-5 select-none px-1.5 py-0.5 text-center font-semibold ${
+                    isRemoved
+                      ? "text-[var(--diff-del-marker)]"
+                      : "text-[var(--diff-add-marker)]"
+                  }`}
+                >
+                  <span aria-hidden="true">{marker}</span>
+                  <span className="sr-only">{srLabel}</span>
+                </td>
+                <td className="whitespace-pre pr-3 py-0.5">
+                  {line.length > 0 ? line : " "}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
 }
 
 type IssueTrackingFilter = "all" | "open" | "resolved" | "untracked";
@@ -267,6 +326,8 @@ function renderEmptyFindingsState(
 }
 
 export function ReviewFindings({
+  repoId,
+  reviewId,
   issues,
   reviewStatus,
   errorMessage,
@@ -619,32 +680,34 @@ export function ReviewFindings({
                             </p>
 
                             {/* Flagged Code (Snippet) */}
-                            {trimmedSnippet && (
-                              <div className="overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-recessed)]">
-                                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-1.5">
-                                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--ink-muted)]">
+                            {(trimmedSnippet || issue.originalCode) && (
+                              <div className="overflow-hidden rounded-[var(--radius-sm)] border border-[var(--severity-critical-border)] bg-[var(--diff-del-bg)]">
+                                <div className="flex items-center justify-between border-b border-[var(--severity-critical-border)] bg-[var(--bg-recessed)]/70 px-3 py-1.5">
+                                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--diff-del-marker)]">
                                     Flagged code
                                   </span>
                                   <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
                                     L{issue.line}
                                   </span>
                                 </div>
-                                <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed text-[var(--ink-primary)]">
-                                  <code>{trimmedSnippet}</code>
-                                </pre>
+                                <NumberedCodeBlock
+                                  code={trimmedSnippet || issue.originalCode || ""}
+                                  startLine={issue.fix?.startLine ?? issue.line}
+                                  variant="removed"
+                                />
                               </div>
                             )}
 
                             {/* Suggested Change (Valid FixSchema) */}
                             {issue.fix ? (
-                              <div className="overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-recessed)]">
-                                <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5">
+                              <div className="overflow-hidden rounded-[var(--radius-sm)] border border-[var(--severity-low-border)] bg-[var(--diff-add-bg)]">
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--severity-low-border)] bg-[var(--bg-recessed)]/70 px-3 py-1.5">
                                   <div className="flex items-center gap-2">
                                     <Wrench
                                       aria-hidden="true"
-                                      className="h-3 w-3 text-[var(--accent-text)]"
+                                      className="h-3 w-3 text-[var(--diff-add-marker)]"
                                     />
-                                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--ink-secondary)]">
+                                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--diff-add-marker)]">
                                       Suggested change
                                     </span>
                                     <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
@@ -688,23 +751,40 @@ export function ReviewFindings({
                                     )}
                                   </button>
                                 </div>
-                                <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed text-[var(--ink-primary)]">
-                                  <code>{issue.fix.replacement}</code>
-                                </pre>
+                                <NumberedCodeBlock
+                                  code={issue.fix.replacement}
+                                  startLine={issue.fix.startLine}
+                                  variant="added"
+                                />
+                                <ApplyFixButton
+                                  repoId={repoId}
+                                  reviewId={reviewId}
+                                  issueId={issue.id}
+                                  issueTitle={issue.title}
+                                  filePath={issue.file}
+                                  fixCommitSha={issue.fixCommitSha}
+                                  canApply={Boolean(
+                                    issue.fix &&
+                                      issue.snippet &&
+                                      issue.snippet.trim().length > 0 &&
+                                      issue.status === "OPEN" &&
+                                      !issue.fixCommitSha,
+                                  )}
+                                />
                               </div>
                             ) : (
                               issue.suggestedFix && (
-                                <div className="overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-recessed)]">
-                                  <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-1.5">
+                                <div className="overflow-hidden rounded-[var(--radius-sm)] border border-[var(--severity-low-border)] bg-[var(--diff-add-bg)]">
+                                  <div className="flex items-center gap-2 border-b border-[var(--severity-low-border)] bg-[var(--bg-recessed)]/70 px-3 py-1.5">
                                     <Wrench
                                       aria-hidden="true"
-                                      className="h-3 w-3 text-[var(--accent-text)]"
+                                      className="h-3 w-3 text-[var(--diff-add-marker)]"
                                     />
-                                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--ink-secondary)]">
+                                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--diff-add-marker)]">
                                       Suggested Fix
                                     </span>
                                   </div>
-                                  <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed text-[var(--ink-primary)]">
+                                  <pre className="overflow-x-auto p-3 font-mono text-xs leading-relaxed text-[var(--diff-add-ink)]">
                                     <code>{issue.suggestedFix}</code>
                                   </pre>
                                 </div>

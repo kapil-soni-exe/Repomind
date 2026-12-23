@@ -358,7 +358,10 @@ export function RepoList({
                             #{repo.latestReview.prNumber}
                           </span>
                           <StatusBadge status={repo.latestReview.status} />
-                          <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
+                          <span
+                            suppressHydrationWarning
+                            className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]"
+                          >
                             {formatRelativeTime(repo.latestReview.createdAt)}
                           </span>
                         </div>

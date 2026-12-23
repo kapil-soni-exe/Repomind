@@ -7,6 +7,25 @@ import { auth } from "@/lib/auth";
 import { getReviewQueue } from "@/lib/queue";
 import { rateLimit } from "@/lib/rate-limit";
 import { wakeWorker } from "@/lib/wake-worker";
+import { applyFix } from "@/lib/apply-fix";
+
+export async function applyFixAction(
+  repoId: string,
+  reviewId: string,
+  issueId: string,
+  commitMessage?: string,
+) {
+  const session = await auth();
+  const userId = session?.user?.id;
+  if (!userId) return { ok: false, message: "Unauthorized" };
+
+  const limit = await rateLimit(`applyfix:${userId}`, 20, 3600);
+  if (!limit.ok) return { ok: false, message: "Too many requests, try later" };
+
+  const result = await applyFix(userId, repoId, reviewId, issueId, commitMessage);
+  if (result.ok) revalidatePath(`/repos/${repoId}/reviews/${reviewId}`);
+  return result;
+}
 
 export async function retryReview(
   repoId: string,

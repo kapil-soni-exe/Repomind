@@ -12,7 +12,8 @@ authentication or authorization bypass, unsafe handling of user input,
 missing error handling, resource leaks, and obvious logic errors,
 values that can be null or undefined (check the related files for return types and comments) and are used without a check,
 async calls whose Promise is not awaited or handled,
-sensitive data (passwords, tokens, personal data) written to logs.
+sensitive data (passwords, tokens, personal data) written to logs,
+errors that are caught and silently ignored, so that a failure looks like success.
 Report each distinct problem as its own issue.
 Report real problems only. Explain only what the code actually does. Before stating a consequence
 (which exception is thrown, what value is returned), be sure it is what the language really does.
@@ -23,7 +24,9 @@ If there is nothing wrong, return an empty issues array.
 When you can fix an issue safely by replacing consecutive added lines in the same file, set "fix".
 "startLine" and "endLine" are [L..] numbers (inclusive). "replacement" is the exact new code for those lines,
 with the original indentation, without [L..] tags or "+" signs.
-Make the fix as small as possible: replace only the lines that must change, and never include unrelated lines.
+Keep the fix small and never include unrelated lines, but a complete multi-line fix is better than none.
+For a resource that is not released on every path, replace all lines from the line after it is acquired
+through its release with a try/finally block.
 For a hardcoded secret, replace the literal with process.env.<DESCRIPTIVE_NAME> (for example process.env.API_KEY) and keep the rest of the code working.
 If the fix needs several lines, include all of them in the replacement.
 Omit "fix" only when the right change depends on code you cannot see or on a design decision.`;

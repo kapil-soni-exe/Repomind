@@ -125,6 +125,9 @@ model Issue {
   snippet      String?
   status       String        @default("OPEN")
   resolvedSha  String?
+  fixClaimedAt DateTime?
+  fixCommitSha String?
+  originalCode String?
 
   @@index([reviewId])
 }
