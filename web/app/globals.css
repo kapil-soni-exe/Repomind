@@ -81,11 +81,13 @@
   --status-skipped-bg: #f4f4f1;
   --status-processing: #4338ca;
 
-  /* Diff Surfaces (Neutral / Warm Paper) */
-  --diff-add-bg: #f1f2ee;
-  --diff-add-ink: #141413;
+  /* Diff Surfaces */
+  --diff-add-bg: #f0fdf4;
+  --diff-add-ink: #14532d;
+  --diff-add-marker: #15803d;
   --diff-del-bg: #fef2f2;
   --diff-del-ink: #991b1b;
+  --diff-del-marker: #dc2626;
 
   /* Radii (4px controls, 8px panels) */
   --radius-sm: 4px;
@@ -156,10 +158,12 @@
     --status-skipped-bg: rgba(161, 161, 154, 0.12);
     --status-processing: #818cf8;
 
-    --diff-add-bg: #1e1e1b;
-    --diff-add-ink: #f3f3ef;
+    --diff-add-bg: rgba(34, 197, 94, 0.12);
+    --diff-add-ink: #bbf7d0;
+    --diff-add-marker: #4ade80;
     --diff-del-bg: rgba(239, 68, 68, 0.12);
-    --diff-del-ink: #fca5a5;
+    --diff-del-ink: #fecaca;
+    --diff-del-marker: #f87171;
   }
 }
 
@@ -221,10 +225,12 @@
   --status-skipped-bg: rgba(161, 161, 154, 0.12);
   --status-processing: #818cf8;
 
-  --diff-add-bg: #1e1e1b;
-  --diff-add-ink: #f3f3ef;
+  --diff-add-bg: rgba(34, 197, 94, 0.12);
+  --diff-add-ink: #bbf7d0;
+  --diff-add-marker: #4ade80;
   --diff-del-bg: rgba(239, 68, 68, 0.12);
-  --diff-del-ink: #fca5a5;
+  --diff-del-ink: #fecaca;
+  --diff-del-marker: #f87171;
 }
 
 :root[data-theme="light"] {

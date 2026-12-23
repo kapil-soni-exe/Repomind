@@ -73,3 +73,12 @@ export function stillPresent(snippet: string, fileContent: string) {
   // a snippet that is only a comment has no tokens, so it must not match everything
   return wanted !== "" && hasBlock(tokenLines(fileContent).join("\n"), wanted);
 }
+
+// The untouched lines that the fix replaces, used for the diff view.
+export function takeOriginal(issue: Issue, added: Map<string, Map<number, string>>) {
+  if (!issue.fix) return null;
+  const lines = added.get(issue.file);
+  const picked: string[] = [];
+  for (let n = issue.fix.startLine; n <= issue.fix.endLine; n++) picked.push(lines?.get(n) ?? "");
+  return picked.join("\n");
+}
