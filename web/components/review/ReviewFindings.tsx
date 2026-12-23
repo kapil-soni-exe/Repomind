@@ -21,6 +21,7 @@ import {
   type IssueSeverityType,
 } from "@/components/review/SeverityBadge";
 import { ApplyFixButton } from "@/components/review/ApplyFixButton";
+import { UnifiedDiffBlock } from "@/components/review/UnifiedDiffBlock";
 
 export interface IssueFixData {
   startLine: number;
@@ -596,7 +597,8 @@ export function ReviewFindings({
                 {group.items.map((issue) => {
                   const displayStatus = getDisplayStatus(issue);
                   const isResolved = displayStatus === "resolved";
-                  const isExpanded = !isResolved || expandedResolvedIds.has(issue.id);
+                  const isExpanded =
+                    !isResolved || expandedResolvedIds.has(issue.id);
                   const gutterColor = isResolved
                     ? "var(--border-strong)"
                     : SEVERITY_GUTTER_MAP[issue.severity];
@@ -680,26 +682,49 @@ export function ReviewFindings({
                             </p>
 
                             {/* Flagged Code (Snippet) */}
-                            {(trimmedSnippet || issue.originalCode) && (
-                              <div className="overflow-hidden rounded-[var(--radius-sm)] border border-[var(--severity-critical-border)] bg-[var(--diff-del-bg)]">
-                                <div className="flex items-center justify-between border-b border-[var(--severity-critical-border)] bg-[var(--bg-recessed)]/70 px-3 py-1.5">
-                                  <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--diff-del-marker)]">
-                                    Flagged code
-                                  </span>
-                                  <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
-                                    L{issue.line}
-                                  </span>
+                            {!(issue.fix && issue.originalCode !== null) &&
+                              trimmedSnippet && (
+                                <div className="overflow-hidden rounded-[var(--radius-sm)] border border-[var(--severity-critical-border)] bg-[var(--diff-del-bg)]">
+                                  <div className="flex items-center justify-between border-b border-[var(--severity-critical-border)] bg-[var(--bg-recessed)]/70 px-3 py-1.5">
+                                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[var(--diff-del-marker)]">
+                                      Flagged code
+                                    </span>
+                                    <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
+                                      L{issue.line}
+                                    </span>
+                                  </div>
+                                  <NumberedCodeBlock
+                                    code={trimmedSnippet}
+                                    startLine={
+                                      issue.fix?.startLine ?? issue.line
+                                    }
+                                    variant="removed"
+                                  />
                                 </div>
-                                <NumberedCodeBlock
-                                  code={trimmedSnippet || issue.originalCode || ""}
-                                  startLine={issue.fix?.startLine ?? issue.line}
-                                  variant="removed"
-                                />
-                              </div>
-                            )}
+                              )}
 
                             {/* Suggested Change (Valid FixSchema) */}
-                            {issue.fix ? (
+                            {issue.fix && issue.originalCode !== null ? (
+                              <UnifiedDiffBlock
+                                repoId={repoId}
+                                reviewId={reviewId}
+                                issueId={issue.id}
+                                issueTitle={issue.title}
+                                file={issue.file}
+                                originalCode={issue.originalCode}
+                                fix={issue.fix}
+                                snippet={issue.snippet}
+                                status={issue.status}
+                                fixCommitSha={issue.fixCommitSha}
+                                copied={copiedId === issue.id}
+                                onCopy={() =>
+                                  handleCopyFix(
+                                    issue.id,
+                                    issue.fix!.replacement,
+                                  )
+                                }
+                              />
+                            ) : issue.fix ? (
                               <div className="overflow-hidden rounded-[var(--radius-sm)] border border-[var(--severity-low-border)] bg-[var(--diff-add-bg)]">
                                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--severity-low-border)] bg-[var(--bg-recessed)]/70 px-3 py-1.5">
                                   <div className="flex items-center gap-2">
@@ -765,10 +790,10 @@ export function ReviewFindings({
                                   fixCommitSha={issue.fixCommitSha}
                                   canApply={Boolean(
                                     issue.fix &&
-                                      issue.snippet &&
-                                      issue.snippet.trim().length > 0 &&
-                                      issue.status === "OPEN" &&
-                                      !issue.fixCommitSha,
+                                    issue.snippet &&
+                                    issue.snippet.trim().length > 0 &&
+                                    issue.status === "OPEN" &&
+                                    !issue.fixCommitSha,
                                   )}
                                 />
                               </div>
