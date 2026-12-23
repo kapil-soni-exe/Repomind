@@ -278,8 +278,8 @@ async function RepoReviewsContent({
                 style={{ borderLeftColor: gutterColor }}
                 className="group flex flex-col gap-3 border-l-[3px] px-4 py-3.5 transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] sm:flex-row sm:items-center sm:justify-between"
               >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2 min-w-0">
                     <span className="shrink-0 font-mono text-xs font-semibold tabular-nums text-[var(--accent-text)]">
                       #{review.prNumber}
                     </span>
@@ -291,13 +291,15 @@ async function RepoReviewsContent({
                     </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2.5 font-mono text-xs tabular-nums text-[var(--ink-muted)]">
+                  <div className="flex flex-wrap items-center gap-2 font-mono text-xs tabular-nums text-[var(--ink-muted)]">
+                    <span className="text-[var(--ink-secondary)]">
+                      {formatRelativeDate(review.createdAt)}
+                    </span>
+                    <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1">
                       <GitCommit aria-hidden="true" className="h-3 w-3" />
                       {review.headSha.slice(0, 7)}
                     </span>
-                    <span aria-hidden="true">·</span>
-                    <span>{formatRelativeDate(review.createdAt)}</span>
                     {hasTokens && (
                       <>
                         <span aria-hidden="true">·</span>

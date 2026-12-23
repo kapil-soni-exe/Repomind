@@ -68,20 +68,33 @@ async function UsageContent() {
           fullName: true,
         },
       },
-      _count: {
+      issues: {
         select: {
-          issues: true,
+          severity: true,
+          status: true,
+          snippet: true,
         },
       },
     },
   });
 
   let completedCount = 0;
+  let failedCount = 0;
+  let skippedCount = 0;
   let totalTokensIn = 0;
   let totalTokensOut = 0;
   let completedLatencySum = 0;
   let completedLatencyCount = 0;
   let totalCostInr = 0;
+
+  const severityCounts = {
+    critical: 0,
+    high: 0,
+    medium: 0,
+    low: 0,
+  };
+  let trackedOpenCount = 0;
+  let trackedResolvedCount = 0;
 
   const repoMap = new Map<
     string,
@@ -120,6 +133,22 @@ async function UsageContent() {
       if (review.latencyMs !== null) {
         completedLatencySum += review.latencyMs;
         completedLatencyCount += 1;
+      }
+    } else if (review.status === "FAILED") {
+      failedCount += 1;
+    } else if (review.status === "SKIPPED") {
+      skippedCount += 1;
+    }
+
+    for (const issue of review.issues) {
+      severityCounts[issue.severity] += 1;
+      const isTracked = Boolean(issue.snippet && issue.snippet.trim().length > 0);
+      if (isTracked) {
+        if (issue.status === "RESOLVED") {
+          trackedResolvedCount += 1;
+        } else {
+          trackedOpenCount += 1;
+        }
       }
     }
 
@@ -174,6 +203,16 @@ async function UsageContent() {
     1,
     ...dailyBreakdown.map((d) => d.totalTokens),
   );
+  const totalIssuesCount =
+    severityCounts.critical +
+    severityCounts.high +
+    severityCounts.medium +
+    severityCounts.low;
+  const totalTrackedCount = trackedOpenCount + trackedResolvedCount;
+  const resolvedPct =
+    totalTrackedCount > 0
+      ? Math.round((trackedResolvedCount / totalTrackedCount) * 100)
+      : 0;
   const recentReviews = reviews.slice(0, 15);
 
   return (
@@ -196,7 +235,9 @@ async function UsageContent() {
             {reviews.length.toLocaleString("en-US")}
           </p>
           <p className="mt-0.5 font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
-            {completedCount.toLocaleString("en-US")} completed
+            {completedCount.toLocaleString("en-US")} completed ·{" "}
+            {failedCount.toLocaleString("en-US")} failed ·{" "}
+            {skippedCount.toLocaleString("en-US")} skipped
           </p>
         </div>
 
@@ -291,6 +332,8 @@ async function UsageContent() {
                         />
                       </div>
                       <span className="shrink-0 whitespace-nowrap text-right font-mono tabular-nums text-[var(--ink-secondary)]">
+                        {day.reviewCount}{" "}
+                        {day.reviewCount === 1 ? "rev" : "revs"} ·{" "}
                         {day.totalTokens.toLocaleString("en-US")} tok ·{" "}
                         {formatInr(day.costInr)}
                       </span>
@@ -358,6 +401,158 @@ async function UsageContent() {
                   );
                 })}
               </div>
+            </section>
+          </div>
+
+          {/* Issues by Severity + Open vs Resolved */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+            {/* Issues by Severity */}
+            <section
+              aria-label="Issues by severity"
+              className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  Issues by Severity
+                </h2>
+                <span className="font-mono text-xs tabular-nums text-[var(--ink-muted)]">
+                  {totalIssuesCount.toLocaleString("en-US")} total
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {(
+                  [
+                    {
+                      key: "critical",
+                      label: "Critical",
+                      count: severityCounts.critical,
+                      color: "var(--severity-critical)",
+                    },
+                    {
+                      key: "high",
+                      label: "High",
+                      count: severityCounts.high,
+                      color: "var(--severity-high)",
+                    },
+                    {
+                      key: "medium",
+                      label: "Medium",
+                      count: severityCounts.medium,
+                      color: "var(--severity-medium)",
+                    },
+                    {
+                      key: "low",
+                      label: "Low",
+                      count: severityCounts.low,
+                      color: "var(--severity-low)",
+                    },
+                  ] as const
+                ).map((item) => {
+                  const pct =
+                    totalIssuesCount > 0
+                      ? Math.max(
+                          item.count > 0 ? 3 : 0,
+                          Math.round((item.count / totalIssuesCount) * 100),
+                        )
+                      : 0;
+                  return (
+                    <div
+                      key={item.key}
+                      className="flex items-center gap-3 text-xs"
+                    >
+                      <span
+                        style={{ color: item.color }}
+                        className="w-16 shrink-0 font-mono font-medium"
+                      >
+                        {item.label}
+                      </span>
+                      <div className="h-1.5 flex-1 min-w-[40px] overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-recessed)]">
+                        <div
+                          style={{
+                            width: `${pct}%`,
+                            backgroundColor: item.color,
+                          }}
+                          className="h-full rounded-[var(--radius-sm)]"
+                        />
+                      </div>
+                      <span className="w-12 shrink-0 text-right font-mono tabular-nums text-[var(--ink-secondary)]">
+                        {item.count.toLocaleString("en-US")}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+
+            {/* Tracked Issues: Open vs Resolved */}
+            <section
+              aria-label="Open versus resolved tracked issues"
+              className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4"
+            >
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  Open vs Resolved
+                </h2>
+                <span className="font-mono text-xs tabular-nums text-[var(--ink-muted)]">
+                  {totalTrackedCount.toLocaleString("en-US")} tracked
+                </span>
+              </div>
+
+              {totalTrackedCount === 0 ? (
+                <p className="py-6 text-xs text-[var(--ink-muted)]">
+                  No tracked issues recorded yet.
+                </p>
+              ) : (
+                <div className="space-y-4">
+                  <div className="h-2.5 w-full overflow-hidden rounded-[var(--radius-sm)] bg-[var(--bg-recessed)] flex">
+                    {trackedResolvedCount > 0 && (
+                      <div
+                        style={{
+                          width: `${resolvedPct}%`,
+                          backgroundColor: "var(--status-completed)",
+                        }}
+                        className="h-full"
+                      />
+                    )}
+                    {trackedOpenCount > 0 && (
+                      <div
+                        style={{
+                          width: `${100 - resolvedPct}%`,
+                          backgroundColor: "var(--status-pending)",
+                        }}
+                        className="h-full"
+                      />
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-recessed)] px-3.5 py-2.5">
+                      <p className="text-xs text-[var(--ink-muted)]">Open</p>
+                      <p
+                        style={{ color: "var(--status-pending)" }}
+                        className="mt-1 font-mono text-lg font-semibold tabular-nums"
+                      >
+                        {trackedOpenCount.toLocaleString("en-US")}
+                      </p>
+                    </div>
+                    <div className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-recessed)] px-3.5 py-2.5">
+                      <p className="text-xs text-[var(--ink-muted)]">
+                        Resolved
+                      </p>
+                      <p
+                        style={{ color: "var(--status-completed)" }}
+                        className="mt-1 font-mono text-lg font-semibold tabular-nums"
+                      >
+                        {trackedResolvedCount.toLocaleString("en-US")}{" "}
+                        <span className="text-xs font-normal text-[var(--ink-muted)]">
+                          ({resolvedPct}%)
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
             </section>
           </div>
 

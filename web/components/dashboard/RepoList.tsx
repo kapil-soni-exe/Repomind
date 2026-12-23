@@ -31,7 +31,27 @@ export interface RepoListItem {
     headSha: string;
     status: ReviewStatusType;
     issueCount: number;
+    createdAt: string;
   } | null;
+}
+
+function formatRelativeTime(iso: string): string {
+  const date = new Date(iso);
+  const diffMs = Date.now() - date.getTime();
+  const diffSec = Math.max(0, Math.floor(diffMs / 1000));
+
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `${diffHours}h ago`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays < 30) return `${diffDays}d ago`;
+
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
 }
 
 interface RepoListProps {
@@ -178,7 +198,7 @@ export function RepoList({
     <div className="space-y-4">
       {/* Toolbar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 max-w-xs">
+        <div className="relative w-full sm:max-w-xs">
           <Search
             aria-hidden="true"
             className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ink-muted)]"
@@ -206,7 +226,7 @@ export function RepoList({
         <div
           role="tablist"
           aria-label="Repository status filter"
-          className="inline-flex flex-wrap items-center rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 self-start sm:self-auto"
+          className="inline-flex w-full sm:w-auto items-center overflow-x-auto rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
         >
           {tabs.map((tab) => {
             const active = filter === tab.id;
@@ -285,12 +305,12 @@ export function RepoList({
                   className="grid grid-cols-1 gap-3 border-l-[3px] px-4 py-3.5 transition-colors duration-150 hover:bg-[var(--bg-surface-hover)] md:grid-cols-12 md:items-center md:gap-4"
                 >
                   {/* Repository + Connection State */}
-                  <div className="flex min-w-0 items-center gap-3 md:col-span-5">
+                  <div className="flex min-w-0 items-start gap-2.5 md:items-center md:gap-3 md:col-span-5">
                     <GitBranch
                       aria-hidden="true"
-                      className="h-4 w-4 shrink-0 text-[var(--ink-muted)]"
+                      className="mt-0.5 md:mt-0 h-4 w-4 shrink-0 text-[var(--ink-muted)]"
                     />
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <Link
                         href={`/repos/${repo.id}`}
                         title={repo.fullName}
@@ -326,18 +346,21 @@ export function RepoList({
                     </div>
                   </div>
 
-                  {/* Last Review + Issue Count */}
+                  {/* Last Review + Issue Count + Relative Time */}
                   <div className="min-w-0 md:col-span-3">
                     {repo.latestReview ? (
                       <Link
                         href={`/repos/${repo.id}/reviews/${repo.latestReview.id}`}
-                        className="block space-y-0.5 group"
+                        className="block space-y-1 rounded-[var(--radius-sm)] bg-[var(--bg-recessed)]/60 px-3 py-2 md:bg-transparent md:p-0 group"
                       >
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs font-medium tabular-nums text-[var(--ink-primary)] group-hover:text-[var(--accent-text)]">
                             #{repo.latestReview.prNumber}
                           </span>
                           <StatusBadge status={repo.latestReview.status} />
+                          <span className="font-mono text-[11px] tabular-nums text-[var(--ink-muted)]">
+                            {formatRelativeTime(repo.latestReview.createdAt)}
+                          </span>
                         </div>
                         <p
                           title={repo.latestReview.prTitle}
@@ -349,7 +372,7 @@ export function RepoList({
                             <>
                               {" "}
                               ·{" "}
-                              <span className="font-mono tabular-nums">
+                              <span className="font-mono tabular-nums text-[var(--ink-primary)]">
                                 {repo.latestReview.issueCount}{" "}
                                 {repo.latestReview.issueCount === 1
                                   ? "issue"
@@ -360,106 +383,108 @@ export function RepoList({
                         </p>
                       </Link>
                     ) : (
-                      <span className="font-mono text-xs text-[var(--ink-muted)]">
+                      <span className="block rounded-[var(--radius-sm)] bg-[var(--bg-recessed)]/40 px-3 py-2 font-mono text-xs text-[var(--ink-muted)] md:bg-transparent md:p-0">
                         No reviews yet
                       </span>
                     )}
                   </div>
 
-                  {/* Toggle (Disabled + Install GitHub App when installationId is null) */}
-                  <div className="flex items-center justify-between md:col-span-2 md:justify-start">
-                    <span className="text-xs text-[var(--ink-muted)] md:hidden">
-                      Auto-Review
-                    </span>
-                    {repo.installed ? (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={repo.enabled}
-                        disabled={isPending}
-                        onClick={() => handleToggle(repo)}
-                        aria-label={`${
-                          repo.enabled ? "Disable" : "Enable"
-                        } auto-reviews for ${repo.fullName}`}
-                        className="cursor-pointer inline-flex items-center gap-2 disabled:opacity-60"
-                      >
-                        <span
-                          style={{
-                            backgroundColor: repo.enabled
-                              ? "var(--accent)"
-                              : "var(--border-strong)",
-                          }}
-                          className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-150"
-                        >
-                          <span
-                            aria-hidden="true"
-                            style={{ backgroundColor: "var(--accent-ink)" }}
-                            className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
-                              repo.enabled
-                                ? "translate-x-4.5"
-                                : "translate-x-0.5"
-                            }`}
-                          />
-                        </span>
-                        <span className="font-mono text-xs text-[var(--ink-secondary)]">
-                          {repo.enabled ? "Enabled" : "Disabled"}
-                        </span>
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-2">
+                  {/* Mobile Action Footer (Toggle + Reviews on one row); Grid columns on desktop */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-2.5 md:border-t-0 md:pt-0 md:contents">
+                    {/* Toggle (Disabled + Install GitHub App when installationId is null) */}
+                    <div className="flex items-center md:col-span-2 md:justify-start">
+                      {repo.installed ? (
                         <button
                           type="button"
                           role="switch"
-                          aria-checked={false}
-                          disabled
-                          aria-label={`Auto-review unavailable until GitHub App is installed on ${repo.fullName}`}
-                          className="inline-flex items-center opacity-45 cursor-not-allowed"
+                          aria-checked={repo.enabled}
+                          disabled={isPending}
+                          onClick={() => handleToggle(repo)}
+                          aria-label={`${
+                            repo.enabled ? "Disable" : "Enable"
+                          } auto-reviews for ${repo.fullName}`}
+                          className="cursor-pointer inline-flex items-center gap-2 disabled:opacity-60"
                         >
                           <span
-                            style={{ backgroundColor: "var(--border-strong)" }}
-                            className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full"
+                            style={{
+                              backgroundColor: repo.enabled
+                                ? "var(--accent)"
+                                : "var(--border-strong)",
+                            }}
+                            className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors duration-150"
                           >
                             <span
                               aria-hidden="true"
                               style={{ backgroundColor: "var(--accent-ink)" }}
-                              className="inline-block h-3.5 w-3.5 translate-x-0.5 rounded-full"
+                              className={`inline-block h-3.5 w-3.5 rounded-full transition-transform duration-150 ${
+                                repo.enabled
+                                  ? "translate-x-4.5"
+                                  : "translate-x-0.5"
+                              }`}
                             />
                           </span>
+                          <span className="font-mono text-xs text-[var(--ink-secondary)]">
+                            {repo.enabled ? "Enabled" : "Disabled"}
+                          </span>
                         </button>
-                        <a
-                          href={installUrl ?? undefined}
-                          aria-disabled={!installUrl}
-                          title={
-                            installUrl
-                              ? undefined
-                              : "GitHub App URL is not configured"
-                          }
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-recessed)] px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition-colors duration-150 hover:border-[var(--border-strong)]"
-                        >
-                          <span>Install GitHub App</span>
-                          <ExternalLink
-                            aria-hidden="true"
-                            className="h-3 w-3 shrink-0"
-                          />
-                        </a>
-                      </div>
-                    )}
-                  </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={false}
+                            disabled
+                            aria-label={`Auto-review unavailable until GitHub App is installed on ${repo.fullName}`}
+                            className="inline-flex items-center opacity-45 cursor-not-allowed"
+                          >
+                            <span
+                              style={{ backgroundColor: "var(--border-strong)" }}
+                              className="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full"
+                            >
+                              <span
+                                aria-hidden="true"
+                                style={{ backgroundColor: "var(--accent-ink)" }}
+                                className="inline-block h-3.5 w-3.5 translate-x-0.5 rounded-full"
+                              />
+                            </span>
+                          </button>
+                          <a
+                            href={installUrl ?? undefined}
+                            aria-disabled={!installUrl}
+                            title={
+                              installUrl
+                                ? undefined
+                                : "GitHub App URL is not configured"
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-recessed)] px-2 py-1 text-xs font-medium text-[var(--accent-text)] transition-colors duration-150 hover:border-[var(--border-strong)] ${
+                              !installUrl ? "opacity-50 pointer-events-none" : ""
+                            }`}
+                          >
+                            <span>Install App</span>
+                            <ExternalLink
+                              aria-hidden="true"
+                              className="h-3 w-3 shrink-0"
+                            />
+                          </a>
+                        </div>
+                      )}
+                    </div>
 
-                  {/* History Link */}
-                  <div className="flex items-center justify-end md:col-span-2">
-                    <Link
-                      href={`/repos/${repo.id}`}
-                      className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-recessed)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]"
-                    >
-                      <span>Reviews</span>
-                      <ChevronRight
-                        aria-hidden="true"
-                        className="h-3.5 w-3.5 text-[var(--ink-muted)]"
-                      />
-                    </Link>
+                    {/* History Link */}
+                    <div className="flex items-center justify-end md:col-span-2">
+                      <Link
+                        href={`/repos/${repo.id}`}
+                        className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-recessed)] px-2.5 py-1 text-xs font-medium text-[var(--ink-primary)] transition-colors duration-150 hover:border-[var(--border-strong)] hover:bg-[var(--bg-surface-hover)]"
+                      >
+                        <span>Reviews</span>
+                        <ChevronRight
+                          aria-hidden="true"
+                          className="h-3.5 w-3.5 text-[var(--ink-muted)]"
+                        />
+                      </Link>
+                    </div>
                   </div>
                 </div>
               );
@@ -482,7 +507,7 @@ export function RepoList({
                 ? "var(--bg-surface)"
                 : "var(--severity-critical-bg)",
           }}
-          className="fixed bottom-5 right-5 z-50 flex items-center gap-2 rounded-[var(--radius-md)] border px-4 py-2.5 text-xs font-medium text-[var(--ink-primary)]"
+          className="fixed bottom-4 left-4 right-4 sm:left-auto sm:bottom-5 sm:right-5 z-50 flex items-center gap-2 rounded-[var(--radius-md)] border px-4 py-2.5 text-xs font-medium text-[var(--ink-primary)]"
         >
           {toast.type === "success" ? (
             <CheckCircle2
