@@ -44,15 +44,15 @@ async function toggleRepo(formData: FormData) {
 
 function ReposSkeleton() {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8 space-y-5 sm:space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-2">
           <div className="h-7 w-36 rounded-[var(--radius-sm)] bg-[var(--bg-recessed)] animate-pulse" />
-          <div className="h-4 w-72 rounded-[var(--radius-sm)] bg-[var(--bg-recessed)] animate-pulse" />
+          <div className="h-4 w-72 max-w-full rounded-[var(--radius-sm)] bg-[var(--bg-recessed)] animate-pulse" />
         </div>
         <div className="h-9 w-40 rounded-[var(--radius-sm)] bg-[var(--bg-recessed)] animate-pulse" />
       </div>
-      <div className="h-16 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] animate-pulse" />
+      <div className="h-24 sm:h-16 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] animate-pulse" />
       <div className="h-64 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] animate-pulse" />
     </div>
   );
@@ -83,6 +83,7 @@ async function ReposContent() {
             prTitle: true,
             headSha: true,
             status: true,
+            createdAt: true,
             _count: {
               select: { issues: true },
             },
@@ -127,6 +128,7 @@ async function ReposContent() {
             headSha: latest.headSha,
             status: latest.status,
             issueCount: latest._count.issues,
+            createdAt: latest.createdAt.toISOString(),
           }
         : null,
     };
@@ -140,14 +142,14 @@ async function ReposContent() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 space-y-6">
+    <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8 space-y-5 sm:space-y-6">
       <AutoRefresh active={hasInProgressReview} />
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold text-[var(--ink-primary)]">
+          <h1 className="text-xl sm:text-2xl font-semibold text-[var(--ink-primary)]">
             Repositories
           </h1>
-          <p className="mt-1 text-sm text-[var(--ink-secondary)]">
+          <p className="mt-1 text-xs sm:text-sm text-[var(--ink-secondary)]">
             Manage GitHub App installations, toggle automated PR reviews, and
             inspect review ledgers.
           </p>
@@ -159,7 +161,9 @@ async function ReposContent() {
           title={installUrl ? undefined : "GitHub App URL is not configured"}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center gap-2 self-start rounded-[var(--radius-sm)] bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:bg-[var(--accent-hover)] sm:self-auto"
+          className={`inline-flex w-full sm:w-auto shrink-0 items-center justify-center gap-2 rounded-[var(--radius-sm)] bg-[var(--accent)] px-3.5 py-2 text-xs font-semibold text-[var(--accent-ink)] transition-colors duration-150 hover:bg-[var(--accent-hover)] ${
+            !installUrl ? "opacity-50 pointer-events-none" : ""
+          }`}
         >
           <Plus aria-hidden="true" className="h-3.5 w-3.5" />
           <span>Connect GitHub App</span>
@@ -168,28 +172,28 @@ async function ReposContent() {
       </header>
 
       {/* Segmented Summary Strip */}
-      <div className="grid grid-cols-2 divide-y sm:divide-y-0 sm:grid-cols-4 sm:divide-x divide-[var(--border-subtle)] rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-        <div className="px-4 py-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-px overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--border-subtle)]">
+        <div className="bg-[var(--bg-surface)] px-4 py-3">
           <p className="text-xs text-[var(--ink-muted)]">Repositories</p>
-          <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--ink-primary)]">
+          <p className="mt-1 font-mono text-lg sm:text-xl font-semibold tabular-nums text-[var(--ink-primary)]">
             {connectedCount}
           </p>
         </div>
-        <div className="px-4 py-3">
+        <div className="bg-[var(--bg-surface)] px-4 py-3">
           <p className="text-xs text-[var(--ink-muted)]">App Installed</p>
-          <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--ink-primary)]">
+          <p className="mt-1 font-mono text-lg sm:text-xl font-semibold tabular-nums text-[var(--ink-primary)]">
             {installedCount}
           </p>
         </div>
-        <div className="px-4 py-3">
+        <div className="bg-[var(--bg-surface)] px-4 py-3">
           <p className="text-xs text-[var(--ink-muted)]">Auto-Review Active</p>
-          <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--accent-text)]">
+          <p className="mt-1 font-mono text-lg sm:text-xl font-semibold tabular-nums text-[var(--accent-text)]">
             {activeCount}
           </p>
         </div>
-        <div className="px-4 py-3">
+        <div className="bg-[var(--bg-surface)] px-4 py-3">
           <p className="text-xs text-[var(--ink-muted)]">Reviews / Issues</p>
-          <p className="mt-1 font-mono text-xl font-semibold tabular-nums text-[var(--ink-primary)]">
+          <p className="mt-1 font-mono text-lg sm:text-xl font-semibold tabular-nums text-[var(--ink-primary)]">
             {totalReviewsCount}{" "}
             <span className="text-xs font-normal text-[var(--ink-muted)]">
               / {totalIssuesCount}

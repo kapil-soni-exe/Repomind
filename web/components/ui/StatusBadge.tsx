@@ -38,8 +38,8 @@ const STATUS_META: Record<
   },
   PROCESSING: {
     label: "Processing",
-    dotStyle: { backgroundColor: "#6366f1" },
-    textStyle: { color: "#818cf8" },
+    dotStyle: { backgroundColor: "var(--status-processing)" },
+    textStyle: { color: "var(--status-processing)" },
   },
 };
 

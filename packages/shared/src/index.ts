@@ -7,5 +7,5 @@ export type ReviewJobData = {
   installationId: number;
 };
 
-export { IssueSchema, ReviewResultSchema } from "./review";
+export { FixSchema, IssueSchema, ReviewResultSchema } from "./review";
 export type { Issue, ReviewResult } from "./review";

@@ -79,6 +79,7 @@
   --status-failed-bg: #fef2f2;
   --status-skipped: #6b6b66;
   --status-skipped-bg: #f4f4f1;
+  --status-processing: #4338ca;
 
   /* Diff Surfaces (Neutral / Warm Paper) */
   --diff-add-bg: #f1f2ee;
@@ -153,6 +154,7 @@
     --status-failed-bg: rgba(248, 113, 113, 0.12);
     --status-skipped: #a1a19a;
     --status-skipped-bg: rgba(161, 161, 154, 0.12);
+    --status-processing: #818cf8;
 
     --diff-add-bg: #1e1e1b;
     --diff-add-ink: #f3f3ef;
@@ -217,6 +219,7 @@
   --status-failed-bg: rgba(248, 113, 113, 0.12);
   --status-skipped: #a1a19a;
   --status-skipped-bg: rgba(161, 161, 154, 0.12);
+  --status-processing: #818cf8;
 
   --diff-add-bg: #1e1e1b;
   --diff-add-ink: #f3f3ef;
