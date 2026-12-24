@@ -49,10 +49,11 @@ server.tool(
 // Tool 3: list_issues
 server.tool(
   "list_issues",
-  "List code review issues for a repository, optionally filtered by severity or date",
+  "List code review issues for a repository. Returns open issues by default. Issues with tracked=false may already be fixed. A fixCommitSha means a fix was already committed.",
   {
     repo: z.string().describe("Repository ID or full name (e.g. owner/repo)"),
     severity: z.enum(["critical", "high", "medium", "low"]).optional(),
+    status: z.enum(["open", "resolved", "all"]).optional().default("open"),
     since: z
       .string()
       .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -60,10 +61,11 @@ server.tool(
       .describe("Only issues from this date on, as YYYY-MM-DD"),
     limit: z.number().int().min(1).max(50).optional().default(20),
   },
-  async ({ repo, severity, since, limit }) => {
+  async ({ repo, severity, status, since, limit }) => {
     const params = new URLSearchParams();
     if (severity) params.set("severity", severity);
     if (since) params.set("since", since);
+    params.set("status", status);
     params.set("limit", String(limit));
 
     return run(() =>

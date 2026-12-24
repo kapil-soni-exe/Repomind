@@ -3,6 +3,8 @@ import { prisma, Severity } from "@repomind/db";
 import { requireApiUser, findOwnedRepo } from "@/lib/v1_auth";
 import { parseLimit, parseSince } from "@/lib/v1_params";
 
+const STATUSES = ["open", "resolved", "all"];
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ repo: string }> },
@@ -44,6 +46,14 @@ export async function GET(
   }
   const severity = severityParam as Severity | undefined;
 
+  const status = (searchParams.get("status") ?? "open").toLowerCase();
+  if (!STATUSES.includes(status)) {
+    return NextResponse.json(
+      { error: `status must be one of: ${STATUSES.join(", ")}` },
+      { status: 400 },
+    );
+  }
+
   const issues = await prisma.issue.findMany({
     where: {
       review: {
@@ -51,6 +61,7 @@ export async function GET(
         ...(since ? { createdAt: { gte: since } } : {}),
       },
       ...(severity ? { severity } : {}),
+      ...(status !== "all" ? { status: status.toUpperCase() } : {}),
     },
     orderBy: { review: { createdAt: "desc" } },
     take: limit,
@@ -63,9 +74,20 @@ export async function GET(
       title: true,
       explanation: true,
       suggestedFix: true,
+      status: true,
+      resolvedSha: true,
+      fix: true,
+      fixCommitSha: true,
+      snippet: true,
       review: { select: { prNumber: true, prTitle: true, createdAt: true } },
     },
   });
 
-  return NextResponse.json({ issues });
+  return NextResponse.json({
+    // tracked: false means RepoMind cannot tell whether this older issue was fixed
+    issues: issues.map(({ snippet, ...issue }) => ({
+      ...issue,
+      tracked: snippet !== null,
+    })),
+  });
 }
