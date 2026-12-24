@@ -3,6 +3,27 @@ import { prisma } from "@repomind/db";
 import { requireApiUser, findOwnedRepo } from "@/lib/v1_auth";
 import { parsePositiveInt } from "@/lib/v1_params";
 
+const issueSelect = {
+  id: true,
+  file: true,
+  line: true,
+  severity: true,
+  category: true,
+  title: true,
+  explanation: true,
+  suggestedFix: true,
+  status: true,
+  resolvedSha: true,
+  fix: true,
+  fixCommitSha: true,
+  snippet: true,
+} as const;
+
+// tracked: false means RepoMind cannot tell whether this issue was fixed
+function toPublic<T extends { snippet: string | null }>({ snippet, ...issue }: T) {
+  return { ...issue, tracked: snippet !== null };
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ repo: string; pr: string }> },
@@ -43,18 +64,7 @@ export async function GET(
       errorMessage: true,
       createdAt: true,
       completedAt: true,
-      issues: {
-        select: {
-          id: true,
-          file: true,
-          line: true,
-          severity: true,
-          category: true,
-          title: true,
-          explanation: true,
-          suggestedFix: true,
-        },
-      },
+      issues: { select: issueSelect },
     },
   });
 
@@ -62,5 +72,20 @@ export async function GET(
     return NextResponse.json({ error: "Review not found" }, { status: 404 });
   }
 
-  return NextResponse.json({ review });
+  // An incremental review only holds new findings, so add what is still open from earlier ones.
+  const earlier = await prisma.issue.findMany({
+    where: {
+      status: "OPEN",
+      reviewId: { not: review.id },
+      review: { repoId: ownedRepo.id, prNumber },
+    },
+    orderBy: { review: { createdAt: "desc" } },
+    take: 50,
+    select: issueSelect,
+  });
+
+  return NextResponse.json({
+    review: { ...review, issues: review.issues.map(toPublic) },
+    openFromEarlierReviews: earlier.map(toPublic),
+  });
 }

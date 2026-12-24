@@ -77,7 +77,7 @@ server.tool(
 // Tool 4: get_review
 server.tool(
   "get_review",
-  "Get full details and all issues for a specific PR number",
+  "Get the latest review of a PR. review.issues holds its findings and openFromEarlierReviews holds still-open issues from earlier reviews of the same PR. Check both, and each issue's status.",
   {
     repo: z.string().describe("Repository ID or full name (e.g. owner/repo)"),
     prNumber: z.number().int().positive(),
