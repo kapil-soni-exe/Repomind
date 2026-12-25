@@ -16,9 +16,11 @@ AI pull-request reviewer for GitHub with a review dashboard, usage analytics, an
 - GitHub OAuth sign-in (`read:user`, `user:email`) and GitHub App installation tracking per repository.
 - Automatic PR reviews on `opened`, `reopened`, `synchronize`, and `ready_for_review` events (skips draft and bot PRs).
 - Inline GitHub PR review comments on added diff lines, with summary-only fallback if GitHub rejects line positions with HTTP 422.
-- Dashboard showing connected repositories, per-repo review history, severity-grouped findings, suggested fixes, and manual retry for `FAILED` reviews.
+- Dashboard showing connected repositories, per-repo review history, severity-grouped findings with numbered red/green code blocks, a "Still open from earlier reviews" section, and manual retry for `FAILED` reviews.
+- Cross-commit issue tracking (`OPEN` / `RESOLVED` with `resolvedSha`) that automatically marks older PR findings resolved when fixed in later commits.
+- One-click **Apply fix** on the review detail page to commit validated code fixes (`FixSchema`) directly to the PR branch with an editable commit message.
 - Automatic 5-second dashboard polling (`AutoRefresh`) while a review is `PENDING` or `PROCESSING`, paused when the tab is hidden and capped at 10 minutes.
-- Token, latency, and estimated INR cost tracking per review, repository, and day.
+- Token, latency, and estimated INR cost tracking per review, repository, and day, plus 14-day review/issue analytics on the usage page.
 - Read-only API keys (stored as SHA-256 hashes, shown once on creation) powering `/api/v1/*` and a stdio MCP server.
 
 ## Architecture
@@ -40,19 +42,19 @@ flowchart LR
 
 ### Request lifecycle
 
-1. **Webhook ingestion (`web/app/api/webhooks/github/route.ts`):** GitHub sends `pull_request` or `installation` events. The route checks `Content-Length` (`<= 1,000,000` bytes), verifies the HMAC SHA-256 `x-hub-signature-256` header with `crypto.timingSafeEqual`, and validates the JSON payload with Zod.
+1. **Webhook ingestion (`web/app/api/webhooks/github/route.ts`):** GitHub sends `pull_request` or `installation` events. The route applies IP rate limiting (`300` req/min), streams the body with an incremental `1,000,000`-byte cap (`readBodyWithLimit`, returning HTTP `413` if exceeded), verifies the HMAC SHA-256 `x-hub-signature-256` header with `crypto.timingSafeEqual`, and validates the JSON payload with Zod.
 2. **Authorization & database record:** Draft/bot PRs are skipped. Inside a single Prisma transaction, the handler locks the owner `User` row (`SELECT ... FOR UPDATE`), handles duplicate `(repoId, prNumber, headSha)` deliveries or `FAILED` reactivations, enforces the 24-hour per-user `DAILY_REVIEW_LIMIT`, and writes a `PENDING` `PrReview` row.
 3. **Queue & worker wake-up (`web/lib/queue.ts`, `web/lib/wake-worker.ts`):** After re-checking that the installation is still active and the review is still `PENDING`, the handler enqueues `{ reviewId, installationId }` in BullMQ (`jobId: reviewId`, 3 attempts, exponential backoff) and triggers `after(() => wakeWorker())`.
 4. **Lease claim & heartbeat (`worker/src/lib/review-claim.ts`, `worker/src/jobs/review-pr.ts`):** The worker atomically transitions `PENDING | FAILED` to `PROCESSING` with a unique `processingToken`, updates `processingHeartbeatAt` every 30 seconds, and wires an `AbortController` to cancel outbound HTTP/LLM calls if the lease is lost or expires (`5` minutes).
 5. **Diff filtering & line numbering (`worker/src/pipeline/`):** The worker fetches the PR diff via Octokit, drops lockfiles, minified/generated directories, assets, and binary patches (`filterDiff`), skips diffs larger than `40,000` characters, and tags lines with `[L{n}]` or `[--]` (`numberDiffLines`).
-6. **LLM review & Zod validation (`worker/src/pipeline/call-llm.ts`):** Gemini generates structured JSON validated against `ReviewResultSchema` (retrying once on `NoObjectGeneratedError`), then saves `rawOutput`, `summary`, token counts, latency, `costUsd`, and `Issue` rows in a transaction checked against `processingToken`.
-7. **GitHub posting & completion (`worker/src/pipeline/post-review.ts`):** Issues on valid added diff lines are posted inline; any remaining issues go into the review body with a `<!-- repomind-review-id:{id} -->` marker, falling back to a summary-only review on GitHub HTTP 422 before marking the row `COMPLETED`.
+6. **LLM review & Zod validation (`worker/src/pipeline/call-llm.ts`):** Gemini generates structured JSON validated against `ReviewResultSchema` (retrying once on `NoObjectGeneratedError`), then saves `rawOutput`, `summary`, token counts, latency, `costUsd`, and `Issue` rows (including `snippet`, `originalCode`, and validated `fix` payloads) in a transaction checked against `processingToken`.
+7. **GitHub posting, issue tracking & completion (`worker/src/pipeline/post-review.ts`, `worker/src/pipeline/track-issues.ts`):** Issues on valid added diff lines are posted inline; any remaining issues go into the review body with a `<!-- repomind-review-id:{id} -->` marker, falling back to a summary-only review on GitHub HTTP 422. Before marking the review `COMPLETED`, `resolveOldIssues` checks earlier `OPEN` issues on the same PR and marks fixed ones `RESOLVED`.
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
-| Web & Dashboard | Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS v4, NextAuth v5, Lucide icons |
+| Web & Dashboard | Next.js 16 (App Router, Cache Components), React 19, TypeScript, Tailwind CSS v4, NextAuth v5, Octokit, Lucide icons |
 | Worker & AI Pipeline | Node.js, BullMQ, ioredis, Octokit, Vercel AI SDK (`ai`, `@ai-sdk/google`), Zod |
 | Database | PostgreSQL (Neon), Prisma 7 (`@prisma/adapter-pg`, `pg`) |
 | MCP Server | `@modelcontextprotocol/sdk` over `StdioServerTransport` |
@@ -66,7 +68,9 @@ flowchart LR
 - **Reuse of persisted AI results on retry:** `review-pr.ts` saves the LLM response and `Issue` rows before calling GitHub. If `postReview` fails or an earlier comment lacks the marker, the retry reuses the saved database result and skips calling Gemini again.
 - **Safe user-facing errors (`worker/src/lib/safe-error.ts`):** Full errors stay in server logs; `toSafeErrorMessage()` maps Prisma, Octokit, AI SDK, timeout, and lease errors to short messages before saving `errorMessage` for the dashboard.
 - **Manual retry for `FAILED` reviews:** `retryReview` resets a `FAILED` row back to `PENDING` via an atomic `updateMany`, cleans up finished BullMQ jobs with the same ID, rate-limits retries to `5` per hour per user, and does not consume daily quota again.
-- **Webhook body-size guard & Redis rate limiting on `/api/v1/*`:** Webhooks reject `Content-Length > 1,000,000` bytes before buffering. `/api/v1/*` enforces fixed-window Redis limits of `120` requests/min by IP before API key lookup and `60` requests/min by `userId` afterward, failing open if Redis is unavailable.
+- **Cross-commit issue tracking (`worker/src/pipeline/track-issues.ts`):** Tracked issues store a normalized code snippet so `resolveOldIssues` can verify whether earlier `OPEN` findings were actually fixed in newer PR commits rather than guessing from shifted line numbers.
+- **Permission-checked "Apply fix" commits (`web/lib/apply-fix.ts`):** Verifies the caller's live GitHub `admin`/`write` permission, checks `pr.head.sha === review.headSha` and `expectedHeadOid` to avoid overwriting newer commits, blocks `.github/` workflow edits and fork PRs, and uses an atomic `fixClaimedAt` lock (`2`-minute expiry).
+- **Streaming webhook body-size guard & Redis rate limiting:** `/api/webhooks/github` enforces a `300`/min IP limit and cancels the request stream once received bytes exceed `1,000,000` (HTTP `413`). `/api/v1/*` enforces fixed-window Redis limits of `120` requests/min by IP before API key lookup and `60` requests/min by `userId` afterward, failing open if Redis is unavailable.
 
 ## API and MCP Server
 
@@ -76,14 +80,14 @@ All `/api/v1/*` endpoints require `Authorization: Bearer rm_...` and scope resul
 |---|---|
 | `GET /api/v1/repos` | List enabled repositories for the authenticated user |
 | `GET /api/v1/repos/[repo]/reviews` | List recent PR reviews for a repo (`limit` 1..20, default 5) |
-| `GET /api/v1/repos/[repo]/reviews/[pr]` | Get full details and issues for a specific PR number |
-| `GET /api/v1/repos/[repo]/issues` | List issues for a repo (`severity`, `since` `YYYY-MM-DD`, `limit` 1..100, default 50) |
+| `GET /api/v1/repos/[repo]/reviews/[pr]` | Get public review details, issues (`tracked`, `status`, `fix`, `fixCommitSha`), and `openFromEarlierReviews` |
+| `GET /api/v1/repos/[repo]/issues` | List issues for a repo (`status` `open`\|`resolved`\|`all` default `open`, `severity`, `since`, `limit` 1..100) |
 
 The stdio MCP server (`mcp-server/src/index.ts`) exposes four tools over those endpoints:
 - `list_repositories`
 - `get_recent_reviews`
-- `list_issues`
-- `get_review`
+- `list_issues` (defaults to `open` issues, returning `tracked` and `fixCommitSha` state)
+- `get_review` (returns both `review.issues` and `openFromEarlierReviews`)
 
 The MCP server reads `REPOMIND_API_KEY` and `REPOMIND_API_URL` from its environment. `REPOMIND_API_URL` defaults to `http://localhost:3000`, so point it at your deployed app to query a hosted instance.
 
@@ -134,7 +138,7 @@ cd ../..
 ### Environment variables (names only)
 
 - **`packages/db`:** `DATABASE_URL`
-- **`web`:** `DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `NEXT_PUBLIC_GITHUB_APP_INSTALL_URL`, `DAILY_REVIEW_LIMIT` (optional, default `20`), `WORKER_URL` (optional)
+- **`web`:** `DATABASE_URL`, `REDIS_URL`, `AUTH_SECRET`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` or `GITHUB_APP_PRIVATE_KEY_PATH`, `NEXT_PUBLIC_GITHUB_APP_INSTALL_URL`, `DAILY_REVIEW_LIMIT` (optional, default `20`), `WORKER_URL` (optional)
 - **`worker`:** `DATABASE_URL`, `REDIS_URL`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY` or `GITHUB_APP_PRIVATE_KEY_PATH`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_MODEL`, `PORT` (optional, default `3001`)
 - **`mcp-server`:** `REPOMIND_API_KEY`, `REPOMIND_API_URL` (defaults to `http://localhost:3000`)
 
@@ -177,10 +181,12 @@ npx smee -u https://smee.io/YOUR_CHANNEL_ID -t http://localhost:3000/api/webhook
 
 ## Testing
 
-Automated test coverage consists of **3 Vitest files (27 unit tests total)** run in GitHub Actions alongside lint, typecheck, and `next build`:
+Automated test coverage consists of **5 Vitest files (38 unit tests total)** run in GitHub Actions alongside lint, typecheck, and `next build`:
 - `web/lib/v1_params.test.ts` (`12` tests): validates `parseSince`, `parseLimit`, and `parsePositiveInt`.
-- `worker/src/pipeline/number-diff.test.ts` (`8` tests): validates `[L{n}]` / `[--]` line numbering across hunks, new files, and file boundaries.
 - `worker/src/lib/safe-error.test.ts` (`7` tests): verifies `toSafeErrorMessage` strips internal details across error types.
+- `worker/src/pipeline/number-diff.test.ts` (`8` tests): validates `[L{n}]` / `[--]` line numbering across hunks, new files, and file boundaries.
+- `worker/src/pipeline/validate-fix.test.ts` (`5` tests): validates structured `FixSchema` bounds and replacement rules.
+- `worker/src/pipeline/track-issues.test.ts` (`6` tests): verifies snippet normalization and issue resolution matching across commits.
 
 No automated integration or end-to-end tests exist yet; webhook delivery, GitHub PR commenting, OAuth, and queue recovery were verified manually.
 
@@ -188,13 +194,11 @@ No automated integration or end-to-end tests exist yet; webhook delivery, GitHub
 
 - **Free-tier worker cold start:** When Render puts the worker to sleep after inactivity, the wake ping introduces roughly a 1-minute delay before jobs begin processing.
 - **Diff size cap:** Reviewable diffs exceeding `40,000` characters (after lock/generated/binary filtering) are skipped with a PR comment.
-- **Small automated test coverage:** Only 27 unit tests cover helper modules; no automated integration or UI tests exist.
+- **Small automated test coverage:** Only 38 unit tests cover helper modules; no automated integration or UI tests exist.
 - **Model-dependent output:** Finding quality, false positives, and severity labels depend on the configured Gemini model (`GEMINI_MODEL`).
 - **Single-owner GitHub App installation model:** Installations bind to the GitHub user who triggered the install event (`sender.id`); multi-admin organizations cannot share repositories across RepoMind accounts, and installing before signing into RepoMind returns HTTP 503.
 - **Partial model pricing table:** `calculateCostUsd()` only prices `gemini-3.5-flash-lite`; unknown models store `costUsd: null` and fall back to hardcoded Flash-Lite estimates (`USD_TO_INR = 85`) in the usage dashboard.
 - **Quoted Git paths & non-atomic GitHub marker check:** `filterDiff` and `parseValidLines` assume unquoted `a/...` / `b/...` headers, and GitHub's review API lacks idempotency keys, so a slow request after lease expiry can still race before `postReview` posts.
-- **No rate limit on `/api/webhooks/github`:** Only `/api/v1/*` and manual `retryReview` actions are rate-limited.
-- **Webhook body cap relies on the `Content-Length` header:** a client that omits or falsifies it is not stopped by the size check (the HMAC signature check still rejects unsigned requests).
 
 ## Roadmap
 
